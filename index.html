@@ -613,12 +613,14 @@
 <script type="importmap">
 {
   "imports": {
-    "three": "./vendor/three.module.min.js"
+    "three": "./vendor/three.module.min.js",
+    "cannon-es": "./vendor/cannon-es.js"
   }
 }
 </script>
 <script type="module">
 import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
 import { GLTFLoader } from './vendor/addons/loaders/GLTFLoader.js';
 
 const PALETTE = ['#f87171','#fb923c','#facc15','#a3e635','#34d399','#2dd4bf','#38bdf8','#60a5fa','#a78bfa','#f472b6'];
@@ -1228,8 +1230,9 @@ const slotPositions = [
     new THREE.Vector3(3.0, .5, 1.0)
 ];
 const SHAKE_DUR = 550;
-const ROLL_DUR = 1050;
-const STAGGER = 55;
+const PHYSICS_DUR = 1900;
+const SETTLE_DUR = 380;
+const STAGGER = 110;
 const TIP_DUR = 260;
 const RETURN_DUR = 420;
 
@@ -1952,21 +1955,144 @@ function syncSceneDice() {
     }
 }
 
+function createDicePhysicsWorld(a) {
+    const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -16, 0) });
+    world.broadphase = new CANNON.SAPBroadphase(world);
+    world.allowSleep = true;
+    world.solver.iterations = 12;
+    const diceMat = new CANNON.Material('dice');
+    const tableMaterial = new CANNON.Material('table');
+    world.addContactMaterial(new CANNON.ContactMaterial(diceMat, tableMaterial, { friction:.28, restitution:.32 }));
+    world.addContactMaterial(new CANNON.ContactMaterial(diceMat, diceMat, { friction:.32, restitution:.06 }));
+    world.defaultContactMaterial.friction = .25;
+    world.defaultContactMaterial.restitution = .36;
+
+    const ground = new CANNON.Body({ mass:0, shape:new CANNON.Plane(), material:tableMaterial });
+    ground.collisionFilterGroup = 2;
+    ground.collisionFilterMask = -1;
+    ground.quaternion.setFromAxisAngle(new CANNON.Vec3(1,0,0), -Math.PI/2);
+    world.addBody(ground);
+
+    [
+        { pos:[-5.6,0,0], angle:Math.PI/2 },
+        { pos:[5.6,0,0], angle:-Math.PI/2 },
+        { pos:[0,0,-3.5], angle:0 },
+        { pos:[0,0,3.5], angle:Math.PI }
+    ].forEach(w => {
+        const wall = new CANNON.Body({ mass:0, shape:new CANNON.Plane(), material:tableMaterial });
+        wall.collisionFilterGroup = 2;
+        wall.collisionFilterMask = -1;
+        wall.position.set(w.pos[0], w.pos[1], w.pos[2]);
+        wall.quaternion.setFromAxisAngle(new CANNON.Vec3(0,1,0), w.angle);
+        world.addBody(wall);
+    });
+
+    for (let i = 0; i < 5; i++) {
+        if (!a.held[i]) continue;
+        const heldBody = new CANNON.Body({ mass:0, shape:new CANNON.Box(new CANNON.Vec3(.5,.5,.5)), material:diceMat });
+        heldBody.collisionFilterGroup = 2;
+        heldBody.collisionFilterMask = -1;
+        heldBody.position.set(slotPositions[i].x, slotPositions[i].y, slotPositions[i].z);
+        world.addBody(heldBody);
+    }
+    a.world = world;
+    a.diceMat = diceMat;
+    a.bodies = [null,null,null,null,null];
+    a.released = new Set();
+}
+
+function releasePhysicsDie(a, idx, k, elapsed) {
+    const target = slotPositions[idx];
+    const p0 = {
+        x: target.x * .10 + (Math.random()-.5)*.10,
+        y: 1.12 + k*.025,
+        z: -.88 + k*.04
+    };
+    const body = new CANNON.Body({
+        mass: 1,
+        shape: new CANNON.Box(new CANNON.Vec3(.5,.5,.5)),
+        material: a.diceMat,
+        linearDamping: .18,
+        angularDamping: .32
+    });
+    body.collisionFilterGroup = 1;
+    body.collisionFilterMask = 2;
+    body.releaseAtElapsed = elapsed;
+    body.position.set(p0.x, p0.y, p0.z);
+    body.quaternion.setFromEuler((Math.random()-.5)*.8, (Math.random()-.5)*.8, (Math.random()-.5)*.8);
+    const flight = .55;
+    body.velocity.set(
+        (target.x - p0.x) / flight + (Math.random()-.5)*.4,
+        1.45 + (Math.random()-.5)*.35,
+        (target.z - p0.z) / flight + (Math.random()-.5)*.3
+    );
+    body.angularVelocity.set((Math.random()-.5)*9, (Math.random()-.5)*9, (Math.random()-.5)*9);
+    a.world.addBody(body);
+    a.bodies[idx] = body;
+    a.released.add(idx);
+    diceMeshes[idx].visible = true;
+}
+
+function steerPhysicsDie(a, idx, dt, elapsed) {
+    const body = a.bodies[idx];
+    if (!body) return;
+    const target = slotPositions[idx];
+    const age = elapsed - body.releaseAtElapsed;
+    if (age > 220) {
+        const strong = age > 500;
+        const kSpring = strong ? 30 : 5;
+        const damping = strong ? 10.5 : 3.5;
+        body.velocity.x += ((target.x - body.position.x)*kSpring - body.velocity.x*damping) * dt;
+        body.velocity.z += ((target.z - body.position.z)*kSpring - body.velocity.z*damping) * dt;
+    }
+    const sp = Math.hypot(body.velocity.x, body.velocity.z);
+    if (sp > 6.5) {
+        body.velocity.x *= 6.5 / sp;
+        body.velocity.z *= 6.5 / sp;
+    }
+}
+
+function syncPhysicsMeshes(a) {
+    a.unheld.forEach(idx => {
+        const body = a.bodies[idx];
+        if (!body) return;
+        const die = diceMeshes[idx];
+        die.visible = true;
+        die.position.set(body.position.x, body.position.y, body.position.z);
+        die.quaternion.set(body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w);
+    });
+}
+
 function startRollAnimation(newValues, held) {
     const unheld = [];
     for (let i = 0; i < 5; i++) if (!held[i]) unheld.push(i);
-    unheld.forEach(i => {
-        diceMeshes[i].visible = false;
-        heldRings[i].visible = false;
-        diceMeshes[i].userData.startQuat = null;
+    const finalQuats = {};
+    unheld.forEach((idx,k) => {
+        diceMeshes[idx].visible = false;
+        heldRings[idx].visible = false;
+        diceMeshes[idx].userData.startQuat = null;
+        finalQuats[idx] = finalQuaternion(newValues[idx]);
     });
-    animState = { start: performance.now(), newValues:[...newValues], held:[...held], unheld, startZoom: cameraZoom };
+    animState = {
+        start: performance.now(),
+        lastStep: performance.now(),
+        newValues:[...newValues],
+        held:[...held],
+        unheld,
+        finalQuats,
+        releaseTimes:{},
+        settleFrom:null,
+        startZoom: cameraZoom
+    };
+    unheld.forEach((idx,k) => { animState.releaseTimes[idx] = SHAKE_DUR + TIP_DUR*.55 + k*STAGGER; });
+    createDicePhysicsWorld(animState);
 }
 
 function updateAnim(now) {
     const a = animState;
     const elapsed = now - a.start;
-    const rollPhase = TIP_DUR + ROLL_DUR + STAGGER * 4;
+    const physicsEnd = SHAKE_DUR + TIP_DUR + PHYSICS_DUR;
+    const settleEnd = physicsEnd + SETTLE_DUR;
 
     if (elapsed < SHAKE_DUR) {
         const shakeT = elapsed / SHAKE_DUR;
@@ -1975,7 +2101,7 @@ function updateAnim(now) {
         cupGroup.position.set(Math.sin(elapsed*.045)*.09, Math.abs(Math.sin(elapsed*.04))*.08, CUP_REST.z);
         cupGroup.rotation.z = Math.sin(elapsed*.05)*.14;
         cupGroup.rotation.x = Math.sin(elapsed*.038)*.07;
-    } else if (elapsed < SHAKE_DUR + rollPhase) {
+    } else if (elapsed < settleEnd) {
         const tipT = Math.min((elapsed - SHAKE_DUR) / TIP_DUR, 1);
         const easeCup = tipT*tipT*(3-2*tipT);
         cupGroup.position.set(0, easeCup*1.15 + Math.sin(easeCup*Math.PI)*.10, CUP_REST.z + easeCup*.75);
@@ -1984,36 +2110,55 @@ function updateAnim(now) {
         const zoomT = Math.max(0, Math.min((elapsed - SHAKE_DUR) / 480, 1));
         applyCameraZoom(zoomT*zoomT*(3-2*zoomT));
 
-        a.unheld.forEach((idx,k) => {
-            const die = diceMeshes[idx];
-            die.visible = true;
-            const delay = k * STAGGER;
-            const local = (elapsed - SHAKE_DUR - TIP_DUR - delay) / ROLL_DUR;
-            const dk = Math.max(0, Math.min(local, 1));
-            const easeD = dk*dk*(3-2*dk);
-            const target = slotPositions[idx];
-            const p0 = { x:0, y:1.1, z:-.9 };
-            die.position.x = p0.x + (target.x - p0.x)*easeD;
-            die.position.z = p0.z + (target.z - p0.z)*easeD;
-            die.position.y = p0.y + (target.y - p0.y)*easeD + Math.sin(dk*Math.PI)*.85;
-
-            const qFinal = finalQuaternion(a.newValues[idx]);
-            if (!die.userData.startQuat) {
-                die.userData.startQuat = qFinal.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(
-                    (Math.random()-.5)*1.2, (Math.random()-.5)*1.2, (Math.random()-.5)*1.2
-                )));
+        if (elapsed < physicsEnd) {
+            a.unheld.forEach(idx => {
+                if (!a.bodies[idx] && elapsed >= a.releaseTimes[idx]) {
+                    releasePhysicsDie(a, idx, a.unheld.indexOf(idx), elapsed);
+                }
+            });
+            const dt = Math.min((now - a.lastStep) / 1000, .033);
+            a.lastStep = now;
+            a.unheld.forEach(idx => steerPhysicsDie(a, idx, dt, elapsed));
+            a.world.step(1/60, dt, 4);
+            syncPhysicsMeshes(a);
+        } else {
+            if (!a.settleFrom) {
+                a.settleFrom = {};
+                a.unheld.forEach(idx => {
+                    const body = a.bodies[idx];
+                    if (!body) return;
+                    a.settleFrom[idx] = {
+                        pos: new THREE.Vector3(body.position.x, body.position.y, body.position.z),
+                        quat: new THREE.Quaternion(body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w)
+                    };
+                });
             }
-            die.quaternion.slerpQuaternions(die.userData.startQuat, qFinal, easeD);
-            if (dk >= 1) {
-                die.position.copy(target);
-                die.quaternion.copy(qFinal);
-                die.userData.value = a.newValues[idx];
-                die.userData.finalQuat = qFinal;
-                die.userData.startQuat = null;
-            }
-        });
-    } else if (elapsed < SHAKE_DUR + rollPhase + RETURN_DUR) {
-        const t = (elapsed - SHAKE_DUR - rollPhase) / RETURN_DUR;
+            const st = Math.max(0, Math.min((elapsed - physicsEnd) / SETTLE_DUR, 1));
+            const easeS = st*st*(3-2*st);
+            a.unheld.forEach(idx => {
+                const die = diceMeshes[idx];
+                const from = a.settleFrom[idx];
+                const target = slotPositions[idx];
+                const qFinal = a.finalQuats[idx];
+                die.visible = true;
+                if (from) {
+                    die.position.lerpVectors(from.pos, target, easeS);
+                    die.quaternion.slerpQuaternions(from.quat, qFinal, easeS);
+                } else {
+                    die.position.copy(target);
+                    die.quaternion.copy(qFinal);
+                }
+                if (st >= 1) {
+                    die.position.copy(target);
+                    die.quaternion.copy(qFinal);
+                    die.userData.value = a.newValues[idx];
+                    die.userData.finalQuat = qFinal;
+                    die.userData.startQuat = null;
+                }
+            });
+        }
+    } else if (elapsed < settleEnd + RETURN_DUR) {
+        const t = (elapsed - settleEnd) / RETURN_DUR;
         const ease = t*t*(3-2*t);
         cupGroup.position.set(0, 1.15*(1-ease), CUP_REST.z + .75*(1-ease));
         cupGroup.rotation.x = -.85*(1-ease);
