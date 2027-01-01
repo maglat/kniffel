@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>🎲 Kniffel</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+    :root {
+        --bg1:#0f172a; --bg2:#1e293b; --bg3:#134e4a; --bg4:#312e81; --bg5:#0f766e; --bg6:#0f172a;
+        --orb1:#fbbf24; --orb2:#22d3ee; --orb3:#f472b6; --orb4:#34d399;
+        --accent:#fbbf24;
+        --player-color:#38bdf8;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { height: 100%; overflow: hidden; }
+    body {
+        font-family: 'Inter', sans-serif;
+        color: #fff;
+        background: #0f172a;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+        user-select: none;
+        -webkit-user-select: none;
+    }
+
+    /* ---------- Background ---------- */
+    .bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
+    .bg-gradient {
+        position: absolute; left: -50%; top: -50%; width: 200%; height: 200%;
+        background: linear-gradient(125deg, var(--bg1), var(--bg2), var(--bg3), var(--bg4), var(--bg5), var(--bg6));
+        animation: bgSpin 30s ease-in-out infinite;
+        opacity: .95;
+        will-change: transform;
+    }
+    @keyframes bgSpin {
+        0% { transform: rotate(0deg) scale(1); }
+        50% { transform: rotate(180deg) scale(1.12); }
+        100% { transform: rotate(360deg) scale(1); }
+    }
+    .orb { position: absolute; border-radius: 50%; opacity: .4; animation: float 24s ease-in-out infinite; will-change: transform; }
+    .orb-1 { width:48vmin; height:48vmin; background:radial-gradient(circle, var(--orb1) 0%, transparent 68%); top:-15vmin; left:-15vmin; animation-delay:0s; }
+    .orb-2 { width:42vmin; height:42vmin; background:radial-gradient(circle, var(--orb2) 0%, transparent 68%); bottom:-12vmin; right:-12vmin; animation-delay:-6s; }
+    .orb-3 { width:34vmin; height:34vmin; background:radial-gradient(circle, var(--orb3) 0%, transparent 68%); top:45%; left:45%; animation-delay:-12s; }
+    .orb-4 { width:26vmin; height:26vmin; background:radial-gradient(circle, var(--orb4) 0%, transparent 68%); top:15%; right:8%; animation-delay:-18s; }
+    @keyframes float {
+        0%, 100% { transform: translate(0,0) scale(1); }
+        33% { transform: translate(6vmin,-4vmin) scale(1.1); }
+        66% { transform: translate(-4vmin,6vmin) scale(.9); }
+    }
+    .bg::after {
+        content: ''; position: absolute; inset: 0;
+        background: radial-gradient(circle at center, transparent 45%, rgba(0,0,0,.35));
+        pointer-events: none;
+    }
+    #fx-canvas { position: fixed; inset: 0; pointer-events: none; z-index: 300; }
+
+    /* ---------- Layout ---------- */
+    .app { position: relative; height: 100vh; height: 100dvh; display: flex; flex-direction: column; z-index: 1; }
+    .screen { display: none; height: 100%; min-height: 0; }
+    .screen.active { display: flex; }
+    #setup-screen { align-items: center; justify-content: center; padding: 16px; }
+    #game-screen { flex-direction: column; }
+
+    .glass {
+        background: rgba(15,23,42,.58);
+        border: 1px solid rgba(255,255,255,.14);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        box-shadow: 0 18px 50px rgba(0,0,0,.35);
+    }
+
+    /* ---------- Setup ---------- */
+    .setup-card {
+        width: min(94vw, 520px);
+        max-height: calc(100dvh - 32px);
+        overflow-y: auto;
+        border-radius: clamp(18px, 3vmin, 26px);
+        padding: clamp(18px, 3.5vmin, 30px);
+        display: flex; flex-direction: column; gap: clamp(12px, 2vmin, 18px);
+    }
+    .setup-card h1 {
+        font-size: clamp(28px, 6vmin, 44px);
+        text-align: center;
+        letter-spacing: -.03em;
+        background: linear-gradient(135deg, #fbbf24, #f472b6, #38bdf8);
+        -webkit-background-clip: text; background-clip: text; color: transparent;
+        filter: drop-shadow(0 2px 10px rgba(0,0,0,.3));
+    }
+    .setup-card p { text-align: center; color: rgba(255,255,255,.7); font-size: clamp(12px, 1.8vmin, 14px); }
+    .count-control {
+        display: flex; align-items: center; justify-content: center; gap: 12px;
+        padding: 8px 12px; border-radius: 999px;
+        background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12);
+    }
+    .count-btn {
+        width: clamp(32px, 5vmin, 40px); height: clamp(32px, 5vmin, 40px);
+        border-radius: 50%; border: none; cursor: pointer;
+        background: rgba(255,255,255,.14); color: #fff;
+        font-size: clamp(18px, 3vmin, 24px); font-weight: 800; line-height: 1;
+        transition: background .2s, transform .15s;
+    }
+    .count-btn:hover { background: rgba(255,255,255,.25); }
+    .count-btn:active { transform: scale(.92); }
+    .count-btn:disabled { opacity: .3; cursor: default; }
+    #count-display { font-size: clamp(22px, 4vmin, 30px); font-weight: 800; min-width: 36px; text-align: center; color: var(--accent); }
+    .count-hint { font-size: clamp(11px, 1.6vmin, 13px); color: rgba(255,255,255,.6); }
+
+    .player-inputs { display: flex; flex-direction: column; gap: 8px; }
+    .player-input-row {
+        display: flex; align-items: center; gap: 10px;
+        padding: 6px 8px; border-radius: 12px;
+        background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08);
+    }
+    .color-swatch {
+        width: clamp(26px, 4vmin, 34px); height: clamp(26px, 4vmin, 34px);
+        border-radius: 50%; border: 2px solid rgba(255,255,255,.5);
+        cursor: pointer; flex-shrink: 0;
+        box-shadow: 0 0 10px rgba(255,255,255,.15);
+        transition: transform .15s;
+    }
+    .color-swatch:hover { transform: scale(1.12); }
+    .player-input-row input {
+        flex: 1; min-width: 0;
+        background: transparent; border: none; outline: none;
+        color: #fff; font-family: inherit; font-size: clamp(14px, 2.2vmin, 17px); font-weight: 600;
+        padding: 4px 2px;
+    }
+    .player-input-row input::placeholder { color: rgba(255,255,255,.35); }
+
+    .primary-btn {
+        border: none; border-radius: 999px; cursor: pointer;
+        padding: clamp(10px, 1.8vmin, 13px) clamp(22px, 4vmin, 34px);
+        background: linear-gradient(135deg, #f59e0b, #fbbf24);
+        color: #1f2937; font-family: inherit; font-size: clamp(14px, 2.2vmin, 17px); font-weight: 800;
+        box-shadow: 0 8px 24px rgba(245,158,11,.35);
+        transition: transform .15s ease, box-shadow .2s ease, opacity .2s;
+    }
+    .primary-btn:hover { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(245,158,11,.45); }
+    .primary-btn:active { transform: scale(.96); }
+    .primary-btn:disabled { opacity: .35; cursor: default; transform: none; box-shadow: none; }
+    .secondary-btn {
+        border: 1px solid rgba(255,255,255,.2); border-radius: 999px; cursor: pointer;
+        padding: clamp(9px, 1.6vmin, 12px) clamp(18px, 3vmin, 26px);
+        background: rgba(255,255,255,.08); color: #fff; font-family: inherit;
+        font-size: clamp(13px, 2vmin, 15px); font-weight: 700;
+        transition: background .2s, transform .15s;
+    }
+    .secondary-btn:hover { background: rgba(255,255,255,.16); }
+    .secondary-btn:active { transform: scale(.96); }
+    #start-btn { align-self: center; min-width: 200px; }
+
+    /* ---------- Game topbar ---------- */
+    .topbar {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        padding: max(8px, env(safe-area-inset-top)) 12px 8px;
+        flex-wrap: wrap; z-index: 20;
+    }
+    .brand { font-weight: 800; font-size: clamp(14px, 2.2vmin, 20px); letter-spacing: -.02em; text-shadow: 0 2px 10px rgba(0,0,0,.35); white-space: nowrap; }
+    @media (max-width: 700px) { .brand span { display: none; } }
+
+    .mode-switch {
+        display: flex; gap: 2px; padding: 3px; border-radius: 999px;
+        background: rgba(15,23,42,.55); border: 1px solid rgba(255,255,255,.16);
+        backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+        max-width: 100%; overflow-x: auto; scrollbar-width: none;
+    }
+    .mode-switch::-webkit-scrollbar { display: none; }
+    .mode-btn {
+        border: none; background: transparent; color: rgba(255,255,255,.78);
+        padding: 6px 11px; border-radius: 999px; font-family: inherit;
+        font-size: clamp(11px, 1.7vmin, 14px); font-weight: 700; cursor: pointer;
+        transition: background .25s ease, color .25s ease;
+        white-space: nowrap;
+    }
+    .mode-btn.active { background: #fff; color: #1e293b; box-shadow: 0 2px 12px rgba(0,0,0,.25); }
+
+    .topbar-actions { display: flex; align-items: center; gap: 6px; }
+    .icon-btn {
+        width: clamp(30px, 4.4vmin, 38px); height: clamp(30px, 4.4vmin, 38px);
+        display: inline-flex; align-items: center; justify-content: center;
+        border-radius: 50%; border: 1px solid rgba(255,255,255,.16);
+        background: rgba(15,23,42,.55); color: #fff;
+        font-size: clamp(14px, 2vmin, 17px); cursor: pointer; line-height: 1;
+        transition: transform .15s ease, background .2s ease;
+        backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    }
+    .icon-btn:hover { background: rgba(255,255,255,.2); }
+    .icon-btn:active { transform: scale(.9); }
+
+    /* ---------- Players strip ---------- */
+    .players-strip {
+        display: flex; gap: 8px; overflow-x: auto; padding: 0 12px 8px;
+        scrollbar-width: none; flex-shrink: 0;
+    }
+    .players-strip::-webkit-scrollbar { display: none; }
+    .player-chip {
+        display: flex; align-items: center; gap: 6px;
+        padding: 6px 12px; border-radius: 999px;
+        background: rgba(15,23,42,.5); border: 1px solid rgba(255,255,255,.12);
+        white-space: nowrap; opacity: .62;
+        transition: opacity .25s ease, transform .25s ease, border-color .25s ease, box-shadow .25s ease, background .25s ease;
+    }
+    .player-chip.current {
+        opacity: 1; border-color: var(--pc);
+        background: color-mix(in srgb, var(--pc) 22%, rgba(15,23,42,.65));
+        box-shadow: 0 0 calc(var(--board-size, 300px) * .045) var(--pc);
+        transform: scale(1.06);
+    }
+    .pc-dot { width: clamp(10px, 1.6vmin, 13px); height: clamp(10px, 1.6vmin, 13px); border-radius: 50%; background: var(--pc); box-shadow: 0 0 8px var(--pc); flex-shrink: 0; }
+    .pc-name { font-weight: 700; font-size: clamp(11px, 1.7vmin, 14px); }
+    .pc-total { font-weight: 800; font-size: clamp(11px, 1.7vmin, 14px); color: var(--pc); }
+
+    /* ---------- Game layout ---------- */
+    .game-layout {
+        flex: 1; min-height: 0; display: flex; gap: 12px;
+        padding: 0 12px calc(12px + env(safe-area-inset-bottom));
+    }
+    .play-panel {
+        flex: 1; min-width: 0; min-height: 0;
+        display: flex; flex-direction: column; gap: 8px;
+        border-radius: clamp(16px, 2.5vmin, 22px); padding: clamp(8px, 1.5vmin, 14px);
+    }
+    .score-panel {
+        width: clamp(320px, 38vw, 470px); min-height: 0;
+        display: flex; flex-direction: column;
+        border-radius: clamp(16px, 2.5vmin, 22px); padding: clamp(8px, 1.5vmin, 14px);
+    }
+    @media (max-width: 860px) {
+        .game-layout { flex-direction: column; gap: 8px; }
+        .play-panel { flex: none; height: min(45vh, 400px); }
+        .score-panel { width: auto; flex: 1; }
+    }
+
+    .turn-banner {
+        display: flex; align-items: center; justify-content: center; gap: 8px;
+        padding: clamp(5px, .9vmin, 8px) clamp(12px, 2vmin, 18px);
+        border-radius: 999px; align-self: center;
+        background: color-mix(in srgb, var(--player-color) 18%, rgba(15,23,42,.65));
+        border: 1px solid var(--player-color);
+        box-shadow: 0 0 calc(var(--board-size, 300px) * .03) color-mix(in srgb, var(--player-color) 45%, transparent);
+        font-weight: 800; font-size: clamp(12px, 1.9vmin, 16px);
+        white-space: nowrap;
+    }
+    .tb-dot { width: clamp(10px, 1.6vmin, 13px); height: clamp(10px, 1.6vmin, 13px); border-radius: 50%; background: var(--player-color); box-shadow: 0 0 10px var(--player-color); }
+
+    .three-container {
+        flex: 1; min-height: 0; position: relative; overflow: hidden;
+        border-radius: clamp(12px, 2vmin, 18px);
+        background: radial-gradient(circle at 50% 35%, rgba(56,189,248,.12), rgba(15,23,42,.25) 70%);
+        border: 1px solid rgba(255,255,255,.08);
+    }
+    .three-container canvas { display: block; width: 100%; height: 100%; }
+
+    .real-panel {
+        flex: 1; min-height: 0; display: none;
+        flex-direction: column; align-items: center; justify-content: center; gap: clamp(8px, 1.6vmin, 14px);
+        padding: 8px;
+    }
+    body.mode-real .real-panel { display: flex; }
+    body.mode-real .three-container { display: none; }
+    body.mode-real .dice-chips { display: none; }
+    body.mode-real #roll-btn, body.mode-real #roll-info { display: none; }
+    body.mode-virtual #clear-btn { display: none; }
+
+    .real-dice-row { display: flex; gap: clamp(6px, 1.2vmin, 12px); flex-wrap: wrap; justify-content: center; }
+    .real-die {
+        width: clamp(46px, 8vmin, 74px); height: clamp(46px, 8vmin, 74px);
+        border-radius: clamp(10px, 1.6vmin, 16px);
+        border: 2px solid transparent; padding: 0; cursor: pointer;
+        background: transparent; display: flex; align-items: center; justify-content: center;
+        transition: transform .15s ease, border-color .2s ease, box-shadow .2s ease;
+    }
+    .real-die:hover { transform: translateY(-2px); }
+    .real-die.selected { border-color: var(--player-color); box-shadow: 0 0 calc(var(--board-size,300px) * .025) var(--player-color); transform: translateY(-3px) scale(1.04); }
+    .real-die.empty { background: rgba(255,255,255,.06); border: 2px dashed rgba(255,255,255,.28); color: rgba(255,255,255,.35); font-size: clamp(20px,3vmin,28px); font-weight: 800; }
+    .real-die svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 4px 8px rgba(0,0,0,.3)); }
+
+    .face-pad { display: flex; gap: clamp(4px, .8vmin, 8px); flex-wrap: wrap; justify-content: center; }
+    .face-btn {
+        width: clamp(38px, 6vmin, 54px); height: clamp(38px, 6vmin, 54px);
+        padding: 3px; border-radius: clamp(8px, 1.2vmin, 12px);
+        border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06);
+        cursor: pointer; transition: transform .12s ease, background .2s ease, border-color .2s;
+    }
+    .face-btn:hover { transform: translateY(-2px); border-color: var(--player-color); background: rgba(255,255,255,.12); }
+    .face-btn:active { transform: scale(.94); }
+    .face-btn svg { width: 100%; height: 100%; display: block; }
+    .real-hint { font-size: clamp(10px, 1.5vmin, 12px); color: rgba(255,255,255,.5); text-align: center; }
+
+    .dice-chips { display: flex; gap: clamp(4px, .8vmin, 8px); justify-content: center; flex-wrap: wrap; }
+    .dice-chip {
+        display: inline-flex; align-items: center; gap: 5px;
+        padding: clamp(3px, .6vmin, 5px) clamp(8px, 1.4vmin, 12px);
+        border-radius: 999px; border: 1px solid rgba(255,255,255,.14);
+        background: rgba(255,255,255,.06); color: #fff;
+        font-family: inherit; font-weight: 800; font-size: clamp(12px, 1.8vmin, 15px);
+        cursor: pointer; transition: border-color .2s, background .2s, box-shadow .2s, transform .15s;
+    }
+    .dice-chip:hover:not(.empty) { transform: translateY(-1px); border-color: rgba(255,255,255,.35); }
+    .dice-chip.empty { opacity: .35; cursor: default; }
+    .dice-chip.held {
+        border-color: var(--player-color);
+        background: color-mix(in srgb, var(--player-color) 24%, rgba(15,23,42,.6));
+        box-shadow: 0 0 calc(var(--board-size,300px) * .018) var(--player-color);
+    }
+    .dice-chip .lock { font-size: clamp(9px, 1.3vmin, 11px); }
+
+    .controls { display: flex; align-items: center; justify-content: center; gap: clamp(8px, 1.6vmin, 14px); flex-wrap: wrap; }
+    .roll-info { font-size: clamp(11px, 1.6vmin, 13px); color: rgba(255,255,255,.65); font-weight: 700; }
+
+    /* ---------- Scorecard ---------- */
+    .score-header {
+        display: flex; align-items: center; gap: 8px;
+        padding: clamp(6px, 1vmin, 9px) clamp(10px, 1.6vmin, 14px);
+        border-radius: 12px; margin-bottom: 8px;
+        background: color-mix(in srgb, var(--player-color) 16%, rgba(15,23,42,.6));
+        border-left: 4px solid var(--player-color);
+        font-weight: 800; font-size: clamp(14px, 2.2vmin, 18px);
+        flex-shrink: 0;
+    }
+    .sd-dot { width: clamp(11px,1.7vmin,14px); height: clamp(11px,1.7vmin,14px); border-radius: 50%; background: var(--player-color); box-shadow: 0 0 10px var(--player-color); }
+
+    .scorecard { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 4px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
+    .scorecard::-webkit-scrollbar { width: 6px; }
+    .scorecard::-webkit-scrollbar-thumb { background: rgba(255,255,255,.2); border-radius: 3px; }
+    .score-section-label { font-size: clamp(9px,1.3vmin,11px); text-transform: uppercase; letter-spacing: .09em; color: rgba(255,255,255,.45); margin: 5px 4px 1px; font-weight: 700; }
+    .score-row {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        padding: clamp(5px,.8vmin,7px) clamp(8px,1.2vmin,11px);
+        border-radius: 10px;
+        background: rgba(255,255,255,.045);
+        border: 1px solid rgba(255,255,255,.06);
+        transition: background .15s ease, border-color .15s ease, transform .15s ease;
+        flex-shrink: 0;
+    }
+    .score-row.clickable { cursor: pointer; }
+    .score-row.clickable:hover {
+        background: color-mix(in srgb, var(--player-color) 22%, rgba(255,255,255,.05));
+        border-color: var(--player-color);
+        transform: translateX(2px);
+    }
+    .cat-name { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+    .cat-title { font-weight: 700; font-size: clamp(11px,1.7vmin,14px); }
+    .cat-hint { font-size: clamp(9px,1.25vmin,11px); color: rgba(255,255,255,.45); }
+    .cat-score { font-weight: 800; font-size: clamp(13px,2vmin,16px); min-width: 38px; text-align: right; flex-shrink: 0; }
+    .cat-score.filled { color: #fff; }
+    .cat-score.preview { color: var(--player-color); opacity: .9; }
+    .cat-score.empty { color: rgba(255,255,255,.25); }
+    .score-row.filled-row { opacity: .82; }
+    .bonus-row { background: rgba(251,191,36,.07); border-color: rgba(251,191,36,.18); }
+    .bonus-row.reached { background: rgba(251,191,36,.18); border-color: rgba(251,191,36,.7); }
+    .bonus-row .cat-score { color: #fbbf24; }
+
+    .total-box {
+        display: flex; justify-content: space-between; align-items: center;
+        padding: clamp(8px,1.2vmin,11px) clamp(12px,1.8vmin,16px);
+        margin-top: 8px; border-radius: 12px; flex-shrink: 0;
+        background: color-mix(in srgb, var(--player-color) 16%, rgba(15,23,42,.6));
+        border: 1px solid var(--player-color);
+        font-weight: 800; font-size: clamp(12px,1.8vmin,15px);
+    }
+    .total-box b { font-size: clamp(20px,3vmin,28px); color: var(--player-color); }
+
+    /* ---------- Modal ---------- */
+    .modal {
+        position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+        padding: 16px; background: rgba(2,6,23,.62);
+        backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px); z-index: 200;
+    }
+    .modal.show { display: flex; animation: fadeIn .25s ease; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .modal-card {
+        width: 100%; max-width: min(92vw, 440px);
+        background: rgba(255,255,255,.97); color: #0f172a;
+        border-radius: clamp(18px,3vmin,26px); padding: clamp(20px,4vmin,32px);
+        text-align: center; box-shadow: 0 24px 80px rgba(0,0,0,.5);
+        animation: popIn .45s cubic-bezier(.2,.9,.3,1.2);
+    }
+    @keyframes popIn { from { opacity: 0; transform: translateY(24px) scale(.9); } to { opacity: 1; transform: none; } }
+    .modal-emoji { font-size: clamp(42px,8vmin,62px); line-height: 1; animation: bounceEmoji 1.2s ease infinite; }
+    @keyframes bounceEmoji { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-6px) scale(1.08); } }
+    .modal-card h2 { font-size: clamp(22px,4.4vmin,32px); margin: 8px 0 12px; color: #4c1d95; letter-spacing: -.02em; }
+    .ranking-list { display: flex; flex-direction: column; gap: 5px; max-height: 40vh; overflow-y: auto; }
+    .ranking-row { display: flex; align-items: center; gap: 9px; padding: 7px 11px; border-radius: 10px; background: #f1f5f9; font-size: clamp(12px,2vmin,15px); }
+    .ranking-row.winner { background: #ede9fe; font-weight: 800; box-shadow: inset 0 0 0 1px #c4b5fd; }
+    .rank-num { font-weight: 800; width: 22px; text-align: right; color: #64748b; }
+    .rank-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+    .rank-name { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rank-total { font-weight: 800; color: #0f172a; }
+    .modal-actions { display: flex; gap: 10px; justify-content: center; margin-top: clamp(14px,2.4vmin,20px); flex-wrap: wrap; }
+    .modal-card .secondary-btn { background: #e2e8f0; color: #0f172a; border-color: transparent; }
+    .modal-card .secondary-btn:hover { background: #cbd5e1; }
+
+    /* ---------- Compact mobile ---------- */
+    @media (max-width: 560px) { .mode-btn { padding: 5px 8px; } }
+    @media (max-width: 380px) {
+        .brand { display: none; }
+        .topbar { gap: 4px; padding-left: 8px; padding-right: 8px; }
+        .mode-btn { padding: 5px 7px; font-size: 11px; }
+        .icon-btn { width: 28px; height: 28px; }
+    }
+    @media (max-height: 620px) {
+        .topbar { padding-top: 4px; padding-bottom: 4px; }
+        .players-strip { padding-bottom: 4px; }
+        .game-layout { padding-bottom: 6px; }
+    }
+</style>
+</head>
+<body class="mode-virtual">
+    <div class="bg">
+        <div class="bg-gradient"></div>
+        <div class="orb orb-1"></div>
+        <div class="orb orb-2"></div>
+        <div class="orb orb-3"></div>
+        <div class="orb orb-4"></div>
+    </div>
+
+    <div class="app">
+        <!-- Setup -->
+        <section id="setup-screen" class="screen active">
+            <div class="setup-card glass">
+                <h1>🎲 Kniffel</h1>
+                <p>Spielerzahl wählen, Namen eintragen – jeder bekommt seine eigene Farbe.</p>
+
+                <div class="count-control">
+                    <button class="count-btn" id="count-minus" aria-label="Weniger Spieler">−</button>
+                    <span id="count-display">2</span>
+                    <button class="count-btn" id="count-plus" aria-label="Mehr Spieler">+</button>
+                    <span class="count-hint">Spieler (1–10)</span>
+                </div>
+
+                <div class="player-inputs" id="player-inputs"></div>
+                <button class="primary-btn" id="start-btn">Spiel starten</button>
+            </div>
+        </section>
+
+        <!-- Game -->
+        <section id="game-screen" class="screen">
+            <header class="topbar">
+                <div class="brand">🎲 <span>Kniffel</span></div>
+                <div class="mode-switch">
+                    <button class="mode-btn active" data-mode="virtual">🎲 Virtuell</button>
+                    <button class="mode-btn" data-mode="real">✋ Echte Würfel</button>
+                </div>
+                <div class="topbar-actions">
+                    <button class="icon-btn" id="sound-btn" aria-label="Ton umschalten">🔊</button>
+                    <button class="icon-btn" id="restart-btn" aria-label="Neues Spiel">🔄</button>
+                    <button class="icon-btn" id="setup-btn" aria-label="Spieler ändern">⚙️</button>
+                </div>
+            </header>
+
+            <div class="players-strip" id="players-strip"></div>
+
+            <main class="game-layout">
+                <section class="play-panel glass">
+                    <div class="turn-banner" id="turn-banner">
+                        <span class="tb-dot"></span>
+                        <span><span id="turn-name">Spieler</span> ist am Zug</span>
+                    </div>
+
+                    <div class="three-container" id="three-container"></div>
+
+                    <div class="real-panel" id="real-panel">
+                        <div class="real-dice-row" id="real-dice-row"></div>
+                        <div class="face-pad" id="face-pad"></div>
+                        <div class="real-hint">Würfel antippen, dann Zahl wählen · Tasten 1–6</div>
+                    </div>
+
+                    <div class="dice-chips" id="dice-chips"></div>
+
+                    <div class="controls">
+                        <button class="primary-btn" id="roll-btn">🎲 Würfeln</button>
+                        <span class="roll-info" id="roll-info">Wurf 0/3</span>
+                        <button class="secondary-btn" id="clear-btn">Leeren</button>
+                    </div>
+                </section>
+
+                <aside class="score-panel glass">
+                    <div class="score-header" id="score-header">
+                        <span class="sd-dot"></span>
+                        <span id="score-player-name">Spieler</span>
+                    </div>
+                    <div class="scorecard" id="scorecard"></div>
+                    <div class="total-box"><span>Gesamt</span><b id="total-score">0</b></div>
+                </aside>
+            </main>
+        </section>
+    </div>
+
+    <div class="modal" id="end-modal">
+        <div class="modal-card">
+            <div class="modal-emoji" id="modal-emoji">🏆</div>
+            <h2 id="winner-title">Gewonnen!</h2>
+            <div class="ranking-list" id="ranking-list"></div>
+            <div class="modal-actions">
+                <button class="primary-btn" id="again-btn">Nochmal</button>
+                <button class="secondary-btn" id="modal-setup-btn">Neue Spieler</button>
+            </div>
+        </div>
+    </div>
+
+    <canvas id="fx-canvas"></canvas>
+
+<script type="module">
+import * as THREE from './vendor/three.module.min.js';
+
+const PALETTE = ['#f87171','#fb923c','#facc15','#a3e635','#34d399','#2dd4bf','#38bdf8','#60a5fa','#a78bfa','#f472b6'];
+
+const CATEGORIES = [
+    { key:'ones', title:'Einser', hint:'Summe der Einser', section:'upper' },
+    { key:'twos', title:'Zweier', hint:'Summe der Zweier', section:'upper' },
+    { key:'threes', title:'Dreier', hint:'Summe der Dreier', section:'upper' },
+    { key:'fours', title:'Vierer', hint:'Summe der Vierer', section:'upper' },
+    { key:'fives', title:'Fünfer', hint:'Summe der Fünfer', section:'upper' },
+    { key:'sixes', title:'Sechser', hint:'Summe der Sechser', section:'upper' },
+    { key:'threeKind', title:'Dreierpasch', hint:'3 gleiche · Summe aller Würfel', section:'lower' },
+    { key:'fourKind', title:'Viererpasch', hint:'4 gleiche · Summe aller Würfel', section:'lower' },
+    { key:'fullHouse', title:'Full House', hint:'3 + 2 gleiche · 25 Punkte', section:'lower' },
+    { key:'smallStraight', title:'Kleine Straße', hint:'4 in Folge · 30 Punkte', section:'lower' },
+    { key:'largeStraight', title:'Große Straße', hint:'5 in Folge · 40 Punkte', section:'lower' },
+    { key:'kniffel', title:'Kniffel', hint:'5 gleiche · 50 Punkte', section:'lower' },
+    { key:'chance', title:'Chance', hint:'Summe aller Würfel', section:'lower' }
+];
+
+const $ = id => document.getElementById(id);
+const store = {
+    get(k, fb) { try { const v = localStorage.getItem(k); return v === null ? fb : v; } catch (e) { return fb; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+
+const state = {
+    screen: 'setup',
+    mode: store.get('kniffel.mode', 'virtual'),
+    sound: store.get('kniffel.sound', 'on') !== 'off',
+    players: [],
+    currentPlayerIndex: 0,
+    dice: [null,null,null,null,null],
+    held: [false,false,false,false,false],
+    rollsUsed: 0,
+    selectedDie: 0,
+    animating: false,
+    gameOver: false
+};
+
+let setupPlayers = [
+    { name:'', color:PALETTE[0] },
+    { name:'', color:PALETTE[1] }
+];
+try {
+    const saved = JSON.parse(store.get('kniffel.setup', 'null'));
+    if (Array.isArray(saved) && saved.length >= 1 && saved.length <= 10) {
+        setupPlayers = saved.map((p, i) => ({
+            name: typeof p.name === 'string' ? p.name.slice(0, 14) : '',
+            color: PALETTE.includes(p.color) ? p.color : PALETTE[i % PALETTE.length]
+        }));
+    }
+} catch (e) {}
+
+/* ---------- Helpers ---------- */
+function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+}
+function currentPlayer() { return state.players[state.currentPlayerIndex]; }
+function randDie() { return 1 + Math.floor(Math.random() * 6); }
+function diceValid() { return state.dice.every(v => v !== null); }
+
+/* ---------- Scoring ---------- */
+function calcScore(cat, dice) {
+    const counts = [0,0,0,0,0,0,0];
+    dice.forEach(d => counts[d]++);
+    const sum = dice.reduce((a,b) => a+b, 0);
+    const hasAll = arr => arr.every(v => counts[v] > 0);
+
+    switch (cat) {
+        case 'ones': return counts[1] * 1;
+        case 'twos': return counts[2] * 2;
+        case 'threes': return counts[3] * 3;
+        case 'fours': return counts[4] * 4;
+        case 'fives': return counts[5] * 5;
+        case 'sixes': return counts[6] * 6;
+        case 'threeKind': return counts.some(c => c >= 3) ? sum : 0;
+        case 'fourKind': return counts.some(c => c >= 4) ? sum : 0;
+        case 'fullHouse': {
+            const vals = counts.slice(1).filter(c => c > 0).sort((a,b) => a-b);
+            return vals.length === 2 && vals[0] === 2 && vals[1] === 3 ? 25 : 0;
+        }
+        case 'smallStraight':
+            return (hasAll([1,2,3,4]) || hasAll([2,3,4,5]) || hasAll([3,4,5,6])) ? 30 : 0;
+        case 'largeStraight':
+            return (hasAll([1,2,3,4,5]) || hasAll([2,3,4,5,6])) ? 40 : 0;
+        case 'kniffel': return counts.some(c => c === 5) ? 50 : 0;
+        case 'chance': return sum;
+        default: return 0;
+    }
+}
+function upperSum(p) {
+    return ['ones','twos','threes','fours','fives','sixes'].reduce((a,k) => a + (p.scores[k] || 0), 0);
+}
+function upperBonus(p) { return upperSum(p) >= 63 ? 35 : 0; }
+function playerTotal(p) {
+    let total = upperSum(p) + upperBonus(p);
+    CATEGORIES.filter(c => c.section === 'lower').forEach(c => { total += p.scores[c.key] || 0; });
+    return total;
+}
+function playerDone(p) { return CATEGORIES.every(c => p.scores[c.key] !== undefined && p.scores[c.key] !== null); }
+function allDone() { return state.players.every(playerDone); }
+
+/* ---------- Sound ---------- */
+let audioCtx = null;
+let noiseBuffer = null;
+function ensureAudio() {
+    if (!state.sound) return null;
+    try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        return audioCtx;
+    } catch (e) { return null; }
+}
+function tone(freq, delay, dur, type, vol) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const t0 = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(freq, t0);
+    gain.gain.setValueAtTime(.0001, t0);
+    gain.gain.linearRampToValueAtTime(vol || .05, t0 + .012);
+    gain.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(t0); osc.stop(t0 + dur + .03);
+}
+function playRattle() {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    if (!noiseBuffer) {
+        const len = Math.floor(ctx.sampleRate * .5);
+        noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass'; filter.frequency.value = 900; filter.Q.value = .7;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(.0001, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(.07, ctx.currentTime + .05);
+    gain.gain.exponentialRampToValueAtTime(.0001, ctx.currentTime + .5);
+    src.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+    src.start();
+}
+function playSound(kind) {
+    if (!state.sound) return;
+    if (kind === 'roll') playRattle();
+    else if (kind === 'tick') tone(620, 0, .05, 'triangle', .025);
+    else if (kind === 'score') { tone(660, 0, .12, 'sine', .05); tone(880, .09, .18, 'sine', .05); }
+    else if (kind === 'win') [523,659,784,1047,1319].forEach((f,i) => tone(f, i*.11, .32, 'triangle', .06));
+}
+
+/* ---------- Particles ---------- */
+const canvasFx = $('fx-canvas');
+const ctxFx = canvasFx.getContext('2d');
+let particles = [];
+let fxRaf = null;
+let lastT = 0;
+function resizeFx() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvasFx.width = Math.round(window.innerWidth * dpr);
+    canvasFx.height = Math.round(window.innerHeight * dpr);
+    canvasFx.style.width = window.innerWidth + 'px';
+    canvasFx.style.height = window.innerHeight + 'px';
+    ctxFx.setTransform(dpr,0,0,dpr,0,0);
+}
+function spawnConfetti(palette) {
+    for (let i = 0; i < 160; i++) {
+        particles.push({
+            x: Math.random()*window.innerWidth,
+            y: -20 - Math.random()*window.innerHeight*.3,
+            vx: (Math.random()-.5)*1.5,
+            vy: 2 + Math.random()*3.5,
+            life: 0, maxLife: 140 + Math.random()*80,
+            size: 5 + Math.random()*6,
+            color: palette[Math.floor(Math.random()*palette.length)],
+            rot: Math.random()*Math.PI, vr: (Math.random()-.5)*.25
+        });
+    }
+    if (!fxRaf) { lastT = performance.now(); fxRaf = requestAnimationFrame(fxLoop); }
+}
+function fxLoop(t) {
+    const dt = Math.min((t-lastT)/16.67, 3);
+    lastT = t;
+    ctxFx.clearRect(0,0,window.innerWidth,window.innerHeight);
+    for (let i = particles.length-1; i >= 0; i--) {
+        const p = particles[i];
+        p.life += dt;
+        p.x += p.vx*dt; p.y += p.vy*dt; p.vy += .09*dt; p.vx *= .992;
+        p.rot += p.vr*dt;
+        ctxFx.globalAlpha = Math.max(0, 1 - p.life/p.maxLife);
+        ctxFx.fillStyle = p.color;
+        ctxFx.save(); ctxFx.translate(p.x,p.y); ctxFx.rotate(p.rot);
+        ctxFx.fillRect(-p.size/2,-p.size/3,p.size,p.size*.66);
+        ctxFx.restore();
+        if (p.life >= p.maxLife) particles.splice(i,1);
+    }
+    ctxFx.globalAlpha = 1;
+    if (particles.length) fxRaf = requestAnimationFrame(fxLoop);
+    else { fxRaf = null; ctxFx.clearRect(0,0,window.innerWidth,window.innerHeight); }
+}
+
+/* ---------- Flat dice SVG ---------- */
+const PIP_MAP = {
+    1: [[50,50]],
+    2: [[28,28],[72,72]],
+    3: [[24,24],[50,50],[76,76]],
+    4: [[28,28],[72,28],[28,72],[72,72]],
+    5: [[26,26],[74,26],[50,50],[26,74],[74,74]],
+    6: [[28,24],[72,24],[28,50],[72,50],[28,76],[72,76]]
+};
+function flatDieSvg(value) {
+    const pips = PIP_MAP[value].map(([x,y]) => `<circle cx="${x}" cy="${y}" r="8.5" fill="#1e293b"/>`).join('');
+    return `<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="4" y="4" width="92" height="92" rx="18" fill="#fffdf7"/><rect x="4" y="4" width="92" height="92" rx="18" fill="none" stroke="rgba(15,23,42,.18)" stroke-width="3"/>${pips}</svg>`;
+}
+
+/* ---------- Setup screen ---------- */
+function renderSetupPlayers() {
+    $('count-display').textContent = setupPlayers.length;
+    $('count-minus').disabled = setupPlayers.length <= 1;
+    $('count-plus').disabled = setupPlayers.length >= 10;
+    $('player-inputs').innerHTML = setupPlayers.map((p,i) =>
+        `<div class="player-input-row">
+            <button class="color-swatch" data-i="${i}" style="background:${p.color}" title="Farbe wechseln"></button>
+            <input type="text" maxlength="14" data-i="${i}" placeholder="Spieler ${i+1}" value="${escapeHtml(p.name)}">
+        </div>`
+    ).join('');
+}
+function changePlayerCount(delta) {
+    const next = Math.max(1, Math.min(10, setupPlayers.length + delta));
+    while (setupPlayers.length < next) {
+        const used = new Set(setupPlayers.map(p => p.color));
+        const color = PALETTE.find(c => !used.has(c)) || PALETTE[setupPlayers.length % PALETTE.length];
+        setupPlayers.push({ name:'', color });
+    }
+    if (setupPlayers.length > next) setupPlayers.length = next;
+    renderSetupPlayers();
+}
+function cycleColor(i) {
+    const used = new Set(setupPlayers.filter((_,j) => j !== i).map(p => p.color));
+    const idx = PALETTE.indexOf(setupPlayers[i].color);
+    for (let k = 1; k <= PALETTE.length; k++) {
+        const c = PALETTE[(idx + k) % PALETTE.length];
+        if (!used.has(c)) { setupPlayers[i].color = c; break; }
+    }
+    renderSetupPlayers();
+}
+
+/* ---------- Game rendering ---------- */
+function renderPlayersStrip() {
+    $('players-strip').innerHTML = state.players.map((p,i) => {
+        const cur = i === state.currentPlayerIndex && !state.gameOver;
+        return `<div class="player-chip ${cur ? 'current' : ''}" style="--pc:${p.color}">
+            <span class="pc-dot"></span>
+            <span class="pc-name">${escapeHtml(p.name)}</span>
+            <span class="pc-total">${playerTotal(p)}</span>
+        </div>`;
+    }).join('');
+}
+
+function renderScorecard() {
+    const p = currentPlayer();
+    const valid = diceValid() && !state.animating;
+    let html = '<div class="score-section-label">Oben</div>';
+
+    CATEGORIES.filter(c => c.section === 'upper').forEach(c => {
+        const filled = p.scores[c.key] !== undefined && p.scores[c.key] !== null;
+        let scoreHtml = '<span class="cat-score empty">–</span>';
+        let clickable = false;
+        if (filled) {
+            scoreHtml = `<span class="cat-score filled">${p.scores[c.key]}</span>`;
+        } else if (valid && !state.gameOver) {
+            const pts = calcScore(c.key, state.dice);
+            scoreHtml = `<span class="cat-score preview">${pts}</span>`;
+            clickable = true;
+        }
+        html += `<div class="score-row ${clickable ? 'clickable' : ''} ${filled ? 'filled-row' : ''}" ${clickable ? `data-cat="${c.key}"` : ''}>
+            <span class="cat-name"><span class="cat-title">${c.title}</span><span class="cat-hint">${c.hint}</span></span>
+            ${scoreHtml}
+        </div>`;
+    });
+
+    const up = upperSum(p);
+    html += `<div class="score-row bonus-row ${up >= 63 ? 'reached' : ''}">
+        <span class="cat-name"><span class="cat-title">Bonus</span><span class="cat-hint">ab 63 Punkten +35</span></span>
+        <span class="cat-score">${up}/63${up >= 63 ? ' · +35' : ''}</span>
+    </div>`;
+
+    html += '<div class="score-section-label">Unten</div>';
+    CATEGORIES.filter(c => c.section === 'lower').forEach(c => {
+        const filled = p.scores[c.key] !== undefined && p.scores[c.key] !== null;
+        let scoreHtml = '<span class="cat-score empty">–</span>';
+        let clickable = false;
+        if (filled) {
+            scoreHtml = `<span class="cat-score filled">${p.scores[c.key]}</span>`;
+        } else if (valid && !state.gameOver) {
+            const pts = calcScore(c.key, state.dice);
+            scoreHtml = `<span class="cat-score preview">${pts}</span>`;
+            clickable = true;
+        }
+        html += `<div class="score-row ${clickable ? 'clickable' : ''} ${filled ? 'filled-row' : ''}" ${clickable ? `data-cat="${c.key}"` : ''}>
+            <span class="cat-name"><span class="cat-title">${c.title}</span><span class="cat-hint">${c.hint}</span></span>
+            ${scoreHtml}
+        </div>`;
+    });
+
+    $('scorecard').innerHTML = html;
+}
+
+function renderDiceChips() {
+    if (state.mode !== 'virtual') return;
+    $('dice-chips').innerHTML = state.dice.map((v,i) => {
+        if (v === null) return `<span class="dice-chip empty">–</span>`;
+        return `<button class="dice-chip ${state.held[i] ? 'held' : ''}" data-i="${i}" type="button">${v}${state.held[i] ? ' <span class="lock">🔒</span>' : ''}</button>`;
+    }).join('');
+}
+
+function renderRealPanel() {
+    if (state.mode !== 'real') return;
+    $('real-dice-row').innerHTML = state.dice.map((v,i) =>
+        `<button class="real-die ${state.selectedDie === i ? 'selected' : ''} ${v === null ? 'empty' : ''}" data-i="${i}" type="button">${v === null ? '–' : flatDieSvg(v)}</button>`
+    ).join('');
+}
+
+function updateControls() {
+    if (state.mode === 'virtual') {
+        const allHeld = state.dice.every((v,i) => v !== null && state.held[i]);
+        $('roll-btn').disabled = state.animating || state.gameOver || state.rollsUsed >= 3 || allHeld;
+        $('roll-btn').textContent = state.rollsUsed === 0 ? '🎲 Würfeln' : `🎲 Nochmal (${3 - state.rollsUsed})`;
+        $('roll-info').textContent = `Wurf ${state.rollsUsed}/3`;
+    }
+}
+
+function updateUI() {
+    if (state.screen !== 'game') return;
+    const p = currentPlayer();
+    $('game-screen').style.setProperty('--player-color', p.color);
+    renderPlayersStrip();
+    $('turn-name').textContent = p.name;
+    $('score-player-name').textContent = p.name;
+    renderScorecard();
+    $('total-score').textContent = playerTotal(p);
+    renderDiceChips();
+    renderRealPanel();
+    updateControls();
+    syncSceneDice();
+    if (rimMat) rimMat.color.set(p.color);
+}
+
+/* ---------- Turn flow ---------- */
+function resetTurn() {
+    state.dice = [null,null,null,null,null];
+    state.held = [false,false,false,false,false];
+    state.rollsUsed = 0;
+    state.selectedDie = 0;
+    state.animating = false;
+    animState = null;
+    if (state.mode === 'virtual') {
+        cupGroup.position.copy(CUP_REST);
+        cupGroup.rotation.set(0,0,0);
+        diceMeshes.forEach(d => { d.visible = false; });
+        heldRings.forEach(r => { r.visible = false; });
+    }
+    updateUI();
+}
+
+function scoreCategory(cat) {
+    if (state.gameOver || state.animating || !diceValid()) return;
+    const p = currentPlayer();
+    if (p.scores[cat] !== undefined && p.scores[cat] !== null) return;
+
+    p.scores[cat] = calcScore(cat, state.dice);
+    playSound('score');
+
+    if (allDone()) {
+        state.gameOver = true;
+        updateUI();
+        endGame();
+        return;
+    }
+    state.currentPlayerIndex = (state.currentPlayerIndex + 1) % state.players.length;
+    resetTurn();
+}
+
+function endGame() {
+    state.gameOver = true;
+    playSound('win');
+    spawnConfetti(state.players.map(p => p.color));
+
+    const ranked = state.players.map(p => ({ name:p.name, color:p.color, total:playerTotal(p) }))
+        .sort((a,b) => b.total - a.total);
+    const top = ranked[0];
+    const tie = ranked.filter(p => p.total === top.total).length > 1;
+
+    $('modal-emoji').textContent = tie ? '🤝' : '🏆';
+    $('winner-title').textContent = tie ? 'Unentschieden!' : `${top.name} gewinnt!`;
+    $('ranking-list').innerHTML = ranked.map((p,i) =>
+        `<div class="ranking-row ${i === 0 ? 'winner' : ''}">
+            <span class="rank-num">${i + 1}.</span>
+            <span class="rank-dot" style="background:${p.color}"></span>
+            <span class="rank-name">${escapeHtml(p.name)}</span>
+            <span class="rank-total">${p.total}</span>
+        </div>`
+    ).join('');
+    $('end-modal').classList.add('show');
+}
+
+function hideModal() { $('end-modal').classList.remove('show'); }
+
+function restartMatch() {
+    hideModal();
+    state.players.forEach(p => { p.scores = {}; });
+    state.currentPlayerIndex = 0;
+    state.gameOver = false;
+    resetTurn();
+}
+
+function showSetup() {
+    hideModal();
+    state.screen = 'setup';
+    $('game-screen').classList.remove('active');
+    $('setup-screen').classList.add('active');
+    renderSetupPlayers();
+}
+
+function startGame() {
+    store.set('kniffel.setup', JSON.stringify(setupPlayers));
+    state.players = setupPlayers.map((p,i) => ({
+        name: p.name.trim() || `Spieler ${i + 1}`,
+        color: p.color,
+        scores: {}
+    }));
+    state.currentPlayerIndex = 0;
+    state.gameOver = false;
+    state.screen = 'game';
+    hideModal();
+    $('setup-screen').classList.remove('active');
+    $('game-screen').classList.add('active');
+    resetTurn();
+    requestAnimationFrame(() => { resizeThree(); updateUI(); });
+}
+
+/* ---------- Real dice input ---------- */
+function setDieValue(v) {
+    if (state.mode !== 'real' || state.gameOver) return;
+    const i = state.selectedDie;
+    state.dice[i] = v;
+    playSound('tick');
+    let next = (i + 1) % 5;
+    for (let k = 0; k < 5; k++) {
+        const j = (i + 1 + k) % 5;
+        if (state.dice[j] === null) { next = j; break; }
+    }
+    state.selectedDie = next;
+    updateUI();
+}
+function clearRealDice() {
+    if (state.mode !== 'real') return;
+    state.dice = [null,null,null,null,null];
+    state.selectedDie = 0;
+    updateUI();
+}
+
+/* ---------- Virtual dice ---------- */
+function toggleHold(i) {
+    if (state.mode !== 'virtual' || state.animating || state.gameOver || state.rollsUsed === 0 || state.dice[i] === null) return;
+    state.held[i] = !state.held[i];
+    playSound('tick');
+    updateUI();
+}
+
+function rollVirtual() {
+    if (state.mode !== 'virtual' || state.gameOver || state.animating || state.rollsUsed >= 3) return;
+    if (state.dice.every((v,i) => v !== null && state.held[i])) return;
+
+    state.rollsUsed++;
+    const newValues = state.dice.map((v,i) => (state.held[i] && v !== null) ? v : randDie());
+    state.dice = newValues;
+    state.animating = true;
+    playSound('roll');
+    startRollAnimation(newValues, state.held);
+    updateControls();
+}
+
+/* ---------- Mode ---------- */
+function setMode(mode) {
+    state.mode = mode;
+    store.set('kniffel.mode', mode);
+    document.body.classList.toggle('mode-real', mode === 'real');
+    document.body.classList.toggle('mode-virtual', mode === 'virtual');
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+    resetTurn();
+    if (mode === 'virtual') requestAnimationFrame(resizeThree);
+}
+
+/* ---------- Three.js scene ---------- */
+let renderer, scene, camera, cupGroup, rimMat;
+let diceMeshes = [], heldRings = [];
+let animState = null;
+const raycaster = new THREE.Raycaster();
+const CUP_REST = new THREE.Vector3(0, 0, -1.7);
+const slotPositions = [
+    new THREE.Vector3(-2.2, .5, 1.0),
+    new THREE.Vector3(-1.1, .5, 1.0),
+    new THREE.Vector3(0, .5, 1.0),
+    new THREE.Vector3(1.1, .5, 1.0),
+    new THREE.Vector3(2.2, .5, 1.0)
+];
+const SHAKE_DUR = 550;
+const ROLL_DUR = 700;
+const STAGGER = 45;
+const RETURN_DUR = 350;
+
+function makeFaceTexture(value) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fffdf7';
+    g.fillRect(0,0,256,256);
+    g.fillStyle = '#1e293b';
+    const layouts = {
+        1: [[128,128]],
+        2: [[76,76],[180,180]],
+        3: [[64,64],[128,128],[192,192]],
+        4: [[78,78],[178,78],[78,178],[178,178]],
+        5: [[70,70],[186,70],[128,128],[70,186],[186,186]],
+        6: [[78,64],[178,64],[78,128],[178,128],[78,192],[178,192]]
+    };
+    layouts[value].forEach(([x,y]) => {
+        g.beginPath(); g.arc(x,y,21,0,Math.PI*2); g.fill();
+    });
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+}
+
+function finalQuaternion(value) {
+    let euler;
+    switch (value) {
+        case 1: euler = new THREE.Euler(0,0, Math.PI/2); break;
+        case 6: euler = new THREE.Euler(0,0,-Math.PI/2); break;
+        case 2: euler = new THREE.Euler(0,0,0); break;
+        case 5: euler = new THREE.Euler(Math.PI,0,0); break;
+        case 3: euler = new THREE.Euler(-Math.PI/2,0,0); break;
+        case 4: euler = new THREE.Euler(Math.PI/2,0,0); break;
+        default: euler = new THREE.Euler(0,0,0);
+    }
+    const qTop = new THREE.Quaternion().setFromEuler(euler);
+    const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), Math.random()*Math.PI*2);
+    return qYaw.multiply(qTop);
+}
+
+function initThree() {
+    const container = $('three-container');
+    renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(0x000000, 0);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.domElement.style.display = 'block';
+    container.appendChild(renderer.domElement);
+
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(42, 1, .1, 100);
+    camera.position.set(0, 8.6, 8.2);
+    camera.lookAt(0, .35, .25);
+
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x0f172a, 1.4);
+    scene.add(hemi);
+    const key = new THREE.DirectionalLight(0xfff1d6, 2.4);
+    key.position.set(4, 9, 6);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024,1024);
+    key.shadow.camera.left = -8; key.shadow.camera.right = 8;
+    key.shadow.camera.top = 8; key.shadow.camera.bottom = -8;
+    key.shadow.camera.near = .5; key.shadow.camera.far = 30;
+    scene.add(key);
+    const fill = new THREE.DirectionalLight(0x38bdf8, .9);
+    fill.position.set(-5, 4, 3);
+    scene.add(fill);
+    const warm = new THREE.DirectionalLight(0xfbbf24, .5);
+    warm.position.set(2, 3, -5);
+    scene.add(warm);
+
+    const tableMat = new THREE.MeshStandardMaterial({ color:0x0f3d3a, roughness:.88, metalness:.04 });
+    const table = new THREE.Mesh(new THREE.PlaneGeometry(30,30), tableMat);
+    table.rotation.x = -Math.PI/2;
+    table.position.y = -.01;
+    table.receiveShadow = true;
+    scene.add(table);
+
+    // Cup
+    cupGroup = new THREE.Group();
+    const cupMat = new THREE.MeshStandardMaterial({ color:0x7f1d1d, roughness:.42, metalness:.18 });
+    const cupMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.05,1.35,2.4,48,1,false), cupMat);
+    cupMesh.position.y = 1.2;
+    cupMesh.castShadow = true; cupMesh.receiveShadow = true;
+    cupGroup.add(cupMesh);
+    rimMat = new THREE.MeshStandardMaterial({ color:0xfbbf24, roughness:.22, metalness:.85 });
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.35,.09,16,64), rimMat);
+    rim.rotation.x = Math.PI/2; rim.position.y = .05; rim.castShadow = true;
+    cupGroup.add(rim);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(.16,24,16), rimMat);
+    knob.position.y = 2.45;
+    cupGroup.add(knob);
+    cupGroup.position.copy(CUP_REST);
+    scene.add(cupGroup);
+
+    // Dice materials (BoxGeometry order: +X,-X,+Y,-Y,+Z,-Z)
+    const faceTex = {};
+    for (let v = 1; v <= 6; v++) faceTex[v] = makeFaceTexture(v);
+    const matFor = v => new THREE.MeshStandardMaterial({ map:faceTex[v], roughness:.32, metalness:.04 });
+    const diceMaterials = [matFor(1), matFor(6), matFor(2), matFor(5), matFor(3), matFor(4)];
+    const diceGeo = new THREE.BoxGeometry(1,1,1);
+
+    for (let i = 0; i < 5; i++) {
+        const die = new THREE.Mesh(diceGeo, diceMaterials);
+        die.castShadow = true; die.receiveShadow = true;
+        die.visible = false;
+        scene.add(die);
+        diceMeshes.push(die);
+
+        const ringMat = new THREE.MeshBasicMaterial({ color:0xfbbf24, transparent:true, opacity:.9, side:THREE.DoubleSide });
+        const ring = new THREE.Mesh(new THREE.RingGeometry(.62,.8,40), ringMat);
+        ring.rotation.x = -Math.PI/2;
+        ring.position.set(slotPositions[i].x, .02, slotPositions[i].z);
+        ring.visible = false;
+        scene.add(ring);
+        heldRings.push(ring);
+    }
+
+    renderer.domElement.addEventListener('pointerdown', onThreePointerDown);
+    resizeThree();
+    animateThree();
+}
+
+function resizeThree() {
+    if (!renderer) return;
+    const c = $('three-container');
+    const w = c.clientWidth, h = c.clientHeight;
+    if (!w || !h) return;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    const narrow = camera.aspect < 1.3;
+    camera.position.set(0, narrow ? 9.2 : 8.6, narrow ? 10.2 : 8.2);
+    camera.lookAt(0, .35, .25);
+    camera.updateProjectionMatrix();
+}
+
+function onThreePointerDown(e) {
+    if (state.mode !== 'virtual' || state.animating || state.gameOver || state.rollsUsed === 0) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    const ny = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(new THREE.Vector2(nx, ny), camera);
+    const visibleDice = diceMeshes.filter(d => d.visible);
+    const hits = raycaster.intersectObjects(visibleDice, false);
+    if (hits.length) {
+        const idx = diceMeshes.indexOf(hits[0].object);
+        toggleHold(idx);
+    }
+}
+
+function syncSceneDice() {
+    if (!renderer) return;
+    const color = currentPlayer() ? currentPlayer().color : '#fbbf24';
+    for (let i = 0; i < 5; i++) {
+        const v = state.dice[i];
+        const die = diceMeshes[i];
+        const ring = heldRings[i];
+        if (v === null) {
+            die.visible = false;
+            ring.visible = false;
+            continue;
+        }
+        die.visible = true;
+        if (die.userData.value !== v || !die.userData.finalQuat) {
+            die.userData.value = v;
+            die.userData.finalQuat = finalQuaternion(v);
+        }
+        if (!animState) {
+            die.position.copy(slotPositions[i]);
+            die.quaternion.copy(die.userData.finalQuat);
+        }
+        ring.visible = state.held[i];
+        ring.material.color.set(color);
+    }
+}
+
+function startRollAnimation(newValues, held) {
+    const unheld = [];
+    for (let i = 0; i < 5; i++) if (!held[i]) unheld.push(i);
+    unheld.forEach(i => {
+        diceMeshes[i].visible = false;
+        heldRings[i].visible = false;
+        diceMeshes[i].userData.startQuat = null;
+    });
+    animState = { start: performance.now(), newValues:[...newValues], held:[...held], unheld };
+}
+
+function updateAnim(now) {
+    const a = animState;
+    const elapsed = now - a.start;
+    const rollPhase = ROLL_DUR + STAGGER * 4;
+
+    if (elapsed < SHAKE_DUR) {
+        const t = elapsed / SHAKE_DUR;
+        cupGroup.position.set(Math.sin(elapsed*.045)*.09, Math.abs(Math.sin(elapsed*.04))*.08, CUP_REST.z);
+        cupGroup.rotation.z = Math.sin(elapsed*.05)*.14;
+        cupGroup.rotation.x = Math.sin(elapsed*.038)*.07;
+    } else if (elapsed < SHAKE_DUR + rollPhase) {
+        const t = Math.min((elapsed - SHAKE_DUR) / rollPhase, 1);
+        const easeCup = t*t*(3-2*t);
+        cupGroup.position.set(-2.8*easeCup, Math.sin(easeCup*Math.PI)*.9, CUP_REST.z + easeCup*.5);
+        cupGroup.rotation.z = easeCup*.9;
+        cupGroup.rotation.x = easeCup*(-.35);
+
+        a.unheld.forEach((idx,k) => {
+            const die = diceMeshes[idx];
+            die.visible = true;
+            const delay = k * STAGGER;
+            const local = (elapsed - SHAKE_DUR - delay) / ROLL_DUR;
+            const dk = Math.max(0, Math.min(local, 1));
+            const easeD = 1 - Math.pow(1-dk, 3);
+            const target = slotPositions[idx];
+            const p0 = { x:0, y:1.3, z:-.9 };
+            die.position.x = p0.x + (target.x - p0.x)*easeD;
+            die.position.z = p0.z + (target.z - p0.z)*easeD;
+            die.position.y = p0.y + (target.y - p0.y)*easeD + Math.sin(dk*Math.PI)*1.4;
+
+            if (!die.userData.startQuat) {
+                die.userData.startQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(
+                    Math.random()*Math.PI*2, Math.random()*Math.PI*2, Math.random()*Math.PI*2
+                ));
+            }
+            const qFinal = finalQuaternion(a.newValues[idx]);
+            die.quaternion.slerpQuaternions(die.userData.startQuat, qFinal, easeD);
+            if (dk >= 1) {
+                die.position.copy(target);
+                die.quaternion.copy(qFinal);
+                die.userData.value = a.newValues[idx];
+                die.userData.finalQuat = qFinal;
+                die.userData.startQuat = null;
+            }
+        });
+    } else if (elapsed < SHAKE_DUR + rollPhase + RETURN_DUR) {
+        const t = (elapsed - SHAKE_DUR - rollPhase) / RETURN_DUR;
+        const ease = t*t*(3-2*t);
+        cupGroup.position.set(-2.8*(1-ease), 0, CUP_REST.z + .5*(1-ease));
+        cupGroup.rotation.z = .9*(1-ease);
+        cupGroup.rotation.x = -.35*(1-ease);
+    } else {
+        cupGroup.position.copy(CUP_REST);
+        cupGroup.rotation.set(0,0,0);
+        animState = null;
+        state.animating = false;
+        updateUI();
+    }
+}
+
+function animateThree() {
+    requestAnimationFrame(animateThree);
+    if (animState) updateAnim(performance.now());
+    renderer.render(scene, camera);
+}
+
+/* ---------- Event wiring ---------- */
+$('count-minus').addEventListener('click', () => changePlayerCount(-1));
+$('count-plus').addEventListener('click', () => changePlayerCount(1));
+$('player-inputs').addEventListener('input', e => {
+    const inp = e.target.closest('input[data-i]');
+    if (!inp) return;
+    setupPlayers[+inp.dataset.i].name = inp.value.slice(0,14);
+});
+$('player-inputs').addEventListener('click', e => {
+    const sw = e.target.closest('.color-swatch');
+    if (!sw) return;
+    cycleColor(+sw.dataset.i);
+});
+$('start-btn').addEventListener('click', startGame);
+
+document.querySelectorAll('.mode-btn').forEach(b => {
+    b.addEventListener('click', () => setMode(b.dataset.mode));
+});
+$('sound-btn').addEventListener('click', () => {
+    state.sound = !state.sound;
+    store.set('kniffel.sound', state.sound ? 'on' : 'off');
+    updateSoundBtn();
+    if (state.sound) { ensureAudio(); playSound('tick'); }
+});
+$('restart-btn').addEventListener('click', restartMatch);
+$('setup-btn').addEventListener('click', showSetup);
+$('again-btn').addEventListener('click', restartMatch);
+$('modal-setup-btn').addEventListener('click', showSetup);
+
+$('roll-btn').addEventListener('click', rollVirtual);
+$('clear-btn').addEventListener('click', clearRealDice);
+
+$('dice-chips').addEventListener('click', e => {
+    const chip = e.target.closest('.dice-chip[data-i]');
+    if (!chip) return;
+    toggleHold(+chip.dataset.i);
+});
+$('real-dice-row').addEventListener('click', e => {
+    const die = e.target.closest('.real-die');
+    if (!die) return;
+    state.selectedDie = +die.dataset.i;
+    updateUI();
+});
+$('scorecard').addEventListener('click', e => {
+    const row = e.target.closest('.score-row.clickable');
+    if (!row || state.gameOver || state.animating) return;
+    scoreCategory(row.dataset.cat);
+});
+
+// Face pad
+for (let v = 1; v <= 6; v++) {
+    const btn = document.createElement('button');
+    btn.className = 'face-btn';
+    btn.type = 'button';
+    btn.dataset.value = v;
+    btn.innerHTML = flatDieSvg(v);
+    btn.addEventListener('click', () => setDieValue(v));
+    $('face-pad').appendChild(btn);
+}
+
+window.addEventListener('keydown', e => {
+    if (state.screen !== 'game') return;
+    if (state.mode === 'real') {
+        if (e.key >= '1' && e.key <= '6') { e.preventDefault(); setDieValue(+e.key); }
+        else if (e.key === 'Backspace') { e.preventDefault(); state.dice[state.selectedDie] = null; updateUI(); }
+    } else if (state.mode === 'virtual' && e.code === 'Space') {
+        e.preventDefault();
+        rollVirtual();
+    }
+});
+
+window.addEventListener('resize', () => { resizeFx(); resizeThree(); });
+window.addEventListener('orientationchange', () => setTimeout(resizeThree, 150));
+if ('ResizeObserver' in window) {
+    new ResizeObserver(() => resizeThree()).observe($('three-container'));
+}
+
+function updateSoundBtn() {
+    $('sound-btn').textContent = state.sound ? '🔊' : '🔇';
+    $('sound-btn').setAttribute('aria-label', state.sound ? 'Ton aus' : 'Ton an');
+}
+
+/* ---------- Init ---------- */
+renderSetupPlayers();
+updateSoundBtn();
+document.body.classList.toggle('mode-real', state.mode === 'real');
+document.body.classList.toggle('mode-virtual', state.mode === 'virtual');
+document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
+resizeFx();
+initThree();
+</script>
+</body>
+</html>
