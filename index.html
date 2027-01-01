@@ -1231,7 +1231,7 @@ const slotPositions = [
 ];
 const SHAKE_DUR = 550;
 const PHYSICS_DUR = 1900;
-const SETTLE_DUR = 380;
+const SETTLE_DUR = 520;
 const STAGGER = 110;
 const TIP_DUR = 260;
 const RETURN_DUR = 420;
@@ -2052,6 +2052,26 @@ function steerPhysicsDie(a, idx, dt, elapsed) {
     }
 }
 
+function settlePhysicsRotation(a, idx, dt, elapsed) {
+    const body = a.bodies[idx];
+    if (!body) return;
+    const age = elapsed - body.releaseAtElapsed;
+    if (age < 620) return;
+    const qTarget = a.finalQuats[idx];
+    if (age > 1320) {
+        body.quaternion.set(qTarget.x, qTarget.y, qTarget.z, qTarget.w);
+        body.angularVelocity.set(0,0,0);
+        return;
+    }
+    const damp = Math.exp(-dt * 7);
+    body.angularVelocity.x *= damp;
+    body.angularVelocity.y *= damp;
+    body.angularVelocity.z *= damp;
+    const qBody = new THREE.Quaternion(body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w);
+    qBody.slerp(qTarget, 1 - Math.exp(-dt * 5.2));
+    body.quaternion.set(qBody.x, qBody.y, qBody.z, qBody.w);
+}
+
 function syncPhysicsMeshes(a) {
     a.unheld.forEach(idx => {
         const body = a.bodies[idx];
@@ -2118,7 +2138,10 @@ function updateAnim(now) {
             });
             const dt = Math.min((now - a.lastStep) / 1000, .033);
             a.lastStep = now;
-            a.unheld.forEach(idx => steerPhysicsDie(a, idx, dt, elapsed));
+            a.unheld.forEach(idx => {
+                steerPhysicsDie(a, idx, dt, elapsed);
+                settlePhysicsRotation(a, idx, dt, elapsed);
+            });
             a.world.step(1/60, dt, 4);
             syncPhysicsMeshes(a);
         } else {
@@ -2143,7 +2166,7 @@ function updateAnim(now) {
                 die.visible = true;
                 if (from) {
                     die.position.lerpVectors(from.pos, target, easeS);
-                    die.quaternion.slerpQuaternions(from.quat, qFinal, easeS);
+                    die.quaternion.copy(qFinal);
                 } else {
                     die.position.copy(target);
                     die.quaternion.copy(qFinal);
