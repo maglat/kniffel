@@ -412,6 +412,14 @@
     }
     .total-box b { font-size: clamp(20px,3vmin,28px); color: var(--player-color); }
 
+    /* Spielerwechsel: Scorecard baut sich gestaffelt neu auf */
+    .score-panel.player-swap .score-header { animation: scoreHeaderIn .42s cubic-bezier(.2,.85,.25,1) both; }
+    .score-panel.player-swap .scorecard .score-row { animation: scoreRowIn .42s cubic-bezier(.2,.85,.25,1) both; animation-delay: calc(var(--row-i, 0) * 22ms); }
+    .score-panel.player-swap .total-box { animation: scoreTotalIn .5s cubic-bezier(.2,.85,.25,1) both; animation-delay: .18s; }
+    @keyframes scoreHeaderIn { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+    @keyframes scoreRowIn { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+    @keyframes scoreTotalIn { from { opacity: 0; transform: translateY(10px) scale(.96); } to { opacity: 1; transform: none; } }
+
     /* iPad / kleine Laptop-Querformate: komplette Scorecard ohne Scrollen */
     @media (min-width: 861px) and (max-height: 900px) {
         .score-panel { padding: 8px; }
@@ -441,6 +449,9 @@
     }
     @media (prefers-reduced-motion: reduce) {
         .score-row.clickable.eligible { animation: none; }
+        .score-panel.player-swap .score-header,
+        .score-panel.player-swap .scorecard .score-row,
+        .score-panel.player-swap .total-box { animation: none; }
     }
 
     /* ---------- Modal ---------- */
@@ -903,7 +914,7 @@ function renderScorecard() {
     const valid = diceValid() && !state.animating;
     let html = '<div class="score-section-label">Oben</div>';
 
-    CATEGORIES.filter(c => c.section === 'upper').forEach(c => {
+    CATEGORIES.filter(c => c.section === 'upper').forEach((c, idx) => {
         const filled = p.scores[c.key] !== undefined && p.scores[c.key] !== null;
         let scoreHtml = '<span class="cat-score empty">–</span>';
         let clickable = false;
@@ -920,20 +931,20 @@ function renderScorecard() {
         const motifName = motifFaceName(UPPER_FACE[c.key]);
         const titleHtml = motif ? `<span class="cat-motif">${motif}</span>${motifName}` : c.title;
         const hintHtml = motifName ? `Summe der Würfel mit ${motifName}` : c.hint;
-        html += `<div class="score-row ${clickable ? 'clickable' : ''} ${eligible ? 'eligible' : ''} ${filled ? 'filled-row' : ''}" ${clickable ? `data-cat="${c.key}"` : ''}>
+        html += `<div class="score-row ${clickable ? 'clickable' : ''} ${eligible ? 'eligible' : ''} ${filled ? 'filled-row' : ''}" style="--row-i:${idx}" ${clickable ? `data-cat="${c.key}"` : ''}>
             <span class="cat-name"><span class="cat-title">${titleHtml}</span><span class="cat-hint">${hintHtml}</span></span>
             ${scoreHtml}
         </div>`;
     });
 
     const up = upperSum(p);
-    html += `<div class="score-row bonus-row ${up >= 63 ? 'reached' : ''}">
+    html += `<div class="score-row bonus-row ${up >= 63 ? 'reached' : ''}" style="--row-i:6">
         <span class="cat-name"><span class="cat-title">Bonus</span><span class="cat-hint">ab 63 Punkten +35</span></span>
         <span class="cat-score">${up}/63${up >= 63 ? ' · +35' : ''}</span>
     </div>`;
 
     html += '<div class="score-section-label">Unten</div>';
-    CATEGORIES.filter(c => c.section === 'lower').forEach(c => {
+    CATEGORIES.filter(c => c.section === 'lower').forEach((c, idx) => {
         const filled = p.scores[c.key] !== undefined && p.scores[c.key] !== null;
         let scoreHtml = '<span class="cat-score empty">–</span>';
         let clickable = false;
@@ -946,7 +957,7 @@ function renderScorecard() {
             clickable = true;
             eligible = pts > 0;
         }
-        html += `<div class="score-row ${clickable ? 'clickable' : ''} ${eligible ? 'eligible' : ''} ${filled ? 'filled-row' : ''}" ${clickable ? `data-cat="${c.key}"` : ''}>
+        html += `<div class="score-row ${clickable ? 'clickable' : ''} ${eligible ? 'eligible' : ''} ${filled ? 'filled-row' : ''}" style="--row-i:${idx + 7}" ${clickable ? `data-cat="${c.key}"` : ''}>
             <span class="cat-name"><span class="cat-title">${c.title}</span><span class="cat-hint">${c.hint}</span></span>
             ${scoreHtml}
         </div>`;
@@ -981,9 +992,22 @@ function updateControls() {
     }
 }
 
+let lastRenderedPlayerIndex = null;
+let swapAnimTimer = null;
+function animateScorecardSwap() {
+    const panel = document.querySelector('.score-panel');
+    if (!panel) return;
+    panel.classList.remove('player-swap');
+    void panel.offsetWidth;
+    panel.classList.add('player-swap');
+    clearTimeout(swapAnimTimer);
+    swapAnimTimer = setTimeout(() => panel.classList.remove('player-swap'), 850);
+}
+
 function updateUI() {
     if (state.screen !== 'game') return;
     const p = currentPlayer();
+    const playerChanged = lastRenderedPlayerIndex !== state.currentPlayerIndex;
     $('game-screen').style.setProperty('--player-color', p.color);
     renderPlayersStrip();
     $('turn-name').textContent = p.name;
@@ -995,6 +1019,10 @@ function updateUI() {
     updateControls();
     syncSceneDice();
     rimMaterials.forEach(m => m.color.set(p.color));
+    if (playerChanged) {
+        lastRenderedPlayerIndex = state.currentPlayerIndex;
+        animateScorecardSwap();
+    }
 }
 
 /* ---------- Turn flow ---------- */
@@ -1092,6 +1120,7 @@ function restartMatch() {
     state.players.forEach(p => { p.scores = {}; });
     state.currentPlayerIndex = 0;
     state.gameOver = false;
+    lastRenderedPlayerIndex = null;
     resetTurn();
 }
 
@@ -1116,6 +1145,7 @@ function startGame() {
     hideModal();
     $('setup-screen').classList.remove('active');
     $('game-screen').classList.add('active');
+    lastRenderedPlayerIndex = null;
     resetTurn();
     requestAnimationFrame(() => { resizeThree(); updateUI(); });
 }
