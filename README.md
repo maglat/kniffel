@@ -7,7 +7,7 @@ Ein grafisch aufwendiges Kniffel (Yahtzee) für 1–10 Spieler mit eigenen Farbe
 ## ✨ Features
 
 - **👥 1–10 Spieler**: Spielerzahl vor dem Start wählen, Namen eintragen, jeder Spieler bekommt eine eigene Farbe (Farbe per Klick änderbar)
-- **🎲 Virtuell**: In Blender modellierter 3D-Würfelbecher und abgerundete 3D-Würfel (GLB), Schüttel-/Wurf-Animation, Schatten und Glow. Bis zu 3 Würfe pro Zug, Würfel per Klick halten (3D oder Wert-Chips)
+- **🎲 Virtuell**: In Blender modellierter brauner Leder-Würfelbecher (Wildleder-Innenfläche, Randband, Steppnähte) und abgerundete 3D-Würfel (GLB), Schüttel-/Wurf-Animation, Schatten und Glow. Bis zu 3 Würfe pro Zug, Würfel per Klick halten (3D oder Wert-Chips)
 - **🎨 Würfel-Themes**: 🎲 Augen, 🐾 Tiere, 🍓 Früchte, 🎄 Weihnachten, 🚀 Weltraum, 🌊 Ozean, 🍩 Süßes – Motive auf allen sechs Würfelflächen inklusive Zahlen-Badge, auch im Echte-Würfel-Modus
 - **✋ Echte Würfel**: Normale Kniffel-Karte zum Mitspielen – gewürfelte Werte über fünf Würfel-Slots und die 1–6-Leiste (oder Tastatur 1–6) eintragen, Punkte werden automatisch berechnet
 - **📋 Klassische Kniffel-Karte**: Einser bis Sechser, Bonus ab 63 (+35), Dreierpasch, Viererpasch, Full House, Kleine/Große Straße, Kniffel, Chance, Gesamtpunkte
@@ -25,7 +25,7 @@ Ein grafisch aufwendiges Kniffel (Yahtzee) für 1–10 Spieler mit eigenen Farbe
 
 ## 🛠️ Technologie
 
-- **Blender-Modelle**: `tools/build_models.py` erzeugt den Becher (Kegelstumpf mit Gold-Ringen und Knopf) und abgerundete Würfel mit UV-Atlas pro Fläche, exportiert als `assets/cup.glb` und `assets/die.glb`
+- **Blender-Modelle**: `tools/build_models.py` erzeugt einen braunen Leder-Würfelbecher mit Wildleder-Innenfläche, Randband, senkrechter Naht und Bodennaht inklusive cremefarbener Stiche und dunkler Einstichlöcher sowie abgerundete Würfel mit UV-Atlas pro Fläche, exportiert als `assets/cup.glb` und `assets/die.glb`
 - Three.js (`vendor/three.module.min.js` + lokaler `GLTFLoader`) für Becher, Würfel, Licht und Schatten
 - Canvas 2D für Konfetti und Würfel-Motiv-Atlasse
 - Web Audio API für Würfel-/Punkt-Sounds

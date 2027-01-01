@@ -82,57 +82,137 @@ for poly in mesh.polygons:
             v = v_raw * 0.5
         uv_layer[li].uv = (u, v)
 
-# ---------- Dice cup ----------
-cup_body_mat = make_material('CupBody', '#7f1d1d', metallic=0.18, roughness=0.42)
-cup_gold_mat = make_material('CupRim', '#fbbf24', metallic=0.85, roughness=0.22)
+# ---------- Leather dice cup (reference: brown leather cup with suede lining, whip stitching) ----------
+from mathutils import Vector, Quaternion
+import random
+random.seed(7)
 
+cup_body_mat     = make_material('CupLeather', '#6f4527', metallic=0.0, roughness=0.62)
+cup_dark_mat     = make_material('CupLeatherDark', '#4a2c18', metallic=0.0, roughness=0.48)
+cup_suede_mat    = make_material('CupSuede', '#a67c52', metallic=0.0, roughness=0.95)
+cup_stitch_mat   = make_material('CupStitch', '#eadfc6', metallic=0.0, roughness=0.82)
+cup_hole_mat     = make_material('CupHole', '#241209', metallic=0.0, roughness=0.9)
+cup_accent_mat   = make_material('CupRim', '#fbbf24', metallic=0.1, roughness=0.35)
+for m in (cup_body_mat, cup_dark_mat, cup_suede_mat, cup_stitch_mat, cup_hole_mat, cup_accent_mat):
+    m.use_backface_culling = False
+
+cup_parts = []
+
+def add_part(obj, mat, smooth=True):
+    obj.data.materials.append(mat)
+    if smooth:
+        bpy.context.view_layer.objects.active = obj
+        obj.select_set(True)
+        bpy.ops.object.shade_smooth()
+        obj.select_set(False)
+    cup_parts.append(obj)
+    return obj
+
+def add_cyl_between(p0, p1, radius, mat, verts=10):
+    p0 = Vector(p0); p1 = Vector(p1)
+    vec = p1 - p0
+    length = vec.length
+    mid = (p0 + p1) * 0.5
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=radius, depth=length, location=mid)
+    ob = bpy.context.active_object
+    ob.rotation_mode = 'QUATERNION'
+    ob.rotation_quaternion = vec.to_track_quat('Z', 'Y')
+    return add_part(ob, mat, smooth=False)
+
+def add_sphere(pos, radius, mat):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=radius, location=pos)
+    return add_part(bpy.context.active_object, mat, smooth=True)
+
+# Outer leather body (open cone, wider at top)
 bpy.ops.mesh.primitive_cone_add(
-    vertices=64, radius1=1.35, radius2=1.05, depth=2.4,
-    end_fill_type='NGON', location=(0, 0, 1.2)
+    vertices=64, radius1=0.92, radius2=1.22, depth=2.25,
+    end_fill_type='NOTHING', location=(0, 0, 1.125)
 )
 cup_body = bpy.context.active_object
 cup_body.name = 'CupBody'
-cup_body.data.materials.append(cup_body_mat)
-cb_bevel = cup_body.modifiers.new(name='Bevel', type='BEVEL')
-cb_bevel.width = 0.035
-cb_bevel.segments = 3
-cb_bevel.limit_method = 'ANGLE'
-cb_bevel.angle_limit = math.radians(30)
-bpy.context.view_layer.objects.active = cup_body
-bpy.ops.object.modifier_apply(modifier=cb_bevel.name)
-bpy.ops.object.shade_smooth()
+add_part(cup_body, cup_body_mat)
 
+# Inner suede lining (open cone) + suede bottom disk
+bpy.ops.mesh.primitive_cone_add(
+    vertices=64, radius1=0.84, radius2=1.17, depth=2.12,
+    end_fill_type='NOTHING', location=(0, 0, 1.16)
+)
+cup_inner = bpy.context.active_object
+cup_inner.name = 'CupInner'
+add_part(cup_inner, cup_suede_mat)
+
+bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.84, depth=0.03, location=(0, 0, 0.115))
+add_part(bpy.context.active_object, cup_suede_mat)
+
+# Bottom band + closed base
+bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.95, depth=0.16, location=(0, 0, 0.08))
+add_part(bpy.context.active_object, cup_dark_mat)
+
+# Smooth leather rim band at top opening
 bpy.ops.mesh.primitive_torus_add(
-    major_radius=1.35, minor_radius=0.09,
-    major_segments=64, minor_segments=16,
-    location=(0, 0, 0.05)
+    major_radius=1.19, minor_radius=0.085,
+    major_segments=64, minor_segments=16, location=(0, 0, 2.31)
 )
-rim_bottom = bpy.context.active_object
-rim_bottom.name = 'CupRimBottom'
-rim_bottom.data.materials.append(cup_gold_mat)
-bpy.ops.object.shade_smooth()
+add_part(bpy.context.active_object, cup_dark_mat)
 
+# Dark groove between rim band and body
 bpy.ops.mesh.primitive_torus_add(
-    major_radius=1.05, minor_radius=0.055,
-    major_segments=64, minor_segments=16,
-    location=(0, 0, 2.38)
+    major_radius=1.215, minor_radius=0.018,
+    major_segments=64, minor_segments=8, location=(0, 0, 2.235)
 )
-rim_top = bpy.context.active_object
-rim_top.name = 'CupRimTop'
-rim_top.data.materials.append(cup_gold_mat)
-bpy.ops.object.shade_smooth()
+add_part(bpy.context.active_object, cup_dark_mat)
 
-bpy.ops.mesh.primitive_uv_sphere_add(
-    segments=24, ring_count=16, radius=0.16,
-    location=(0, 0, 2.52)
+# Thin player-colour accent piping on rim outer edge
+bpy.ops.mesh.primitive_torus_add(
+    major_radius=1.25, minor_radius=0.022,
+    major_segments=64, minor_segments=8, location=(0, 0, 2.33)
 )
-knob = bpy.context.active_object
-knob.name = 'CupKnob'
-knob.data.materials.append(cup_gold_mat)
-bpy.ops.object.shade_smooth()
+add_part(bpy.context.active_object, cup_accent_mat)
+
+# Vertical seam strip on left-front side (-X/-Y in Blender = visible left-front in game)
+seam_dir = Vector((-0.70710678, -0.70710678, 0.0))
+z_bot, z_top = 0.18, 2.20
+r_bot = 0.92 + (1.22 - 0.92) * (z_bot / 2.25)
+r_top = 0.92 + (1.22 - 0.92) * (z_top / 2.25)
+p_bot = seam_dir * r_bot + Vector((0, 0, z_bot))
+p_top = seam_dir * r_top + Vector((0, 0, z_top))
+add_cyl_between(p_bot, p_top, 0.032, cup_dark_mat, verts=12)
+
+# Whip stitches crossing vertical seam with punched dark holes at both ends
+for i in range(11):
+    z = 0.34 + i * 0.178
+    r = 0.92 + (1.22 - 0.92) * (z / 2.25)
+    radial = seam_dir.copy()
+    tangent = Vector((-radial.y, radial.x, 0.0))
+    ang = random.uniform(-0.32, 0.32)
+    stitch_dir = Quaternion(radial, ang) @ tangent
+    stitch_dir.normalize()
+    length = random.uniform(0.15, 0.19)
+    center = radial * (r + 0.052) + Vector((0, 0, z))
+    p0 = center - stitch_dir * (length * 0.5)
+    p1 = center + stitch_dir * (length * 0.5)
+    add_cyl_between(p0, p1, random.uniform(0.016, 0.020), cup_stitch_mat, verts=8)
+    add_sphere(p0 - stitch_dir * 0.012, 0.021, cup_hole_mat)
+    add_sphere(p1 + stitch_dir * 0.012, 0.021, cup_hole_mat)
+
+# Horizontal stitching around bottom band with punched holes
+for i in range(26):
+    a = (i / 26.0) * math.pi * 2.0
+    radial = Vector((math.cos(a), math.sin(a), 0.0))
+    tangent = Vector((-math.sin(a), math.cos(a), 0.0))
+    ang = random.uniform(-0.14, 0.14)
+    stitch_dir = Quaternion(radial, ang) @ tangent
+    stitch_dir.normalize()
+    length = random.uniform(0.12, 0.15)
+    center = radial * 0.955 + Vector((0, 0, 0.10))
+    p0 = center - stitch_dir * (length * 0.5)
+    p1 = center + stitch_dir * (length * 0.5)
+    add_cyl_between(p0, p1, random.uniform(0.014, 0.017), cup_stitch_mat, verts=8)
+    add_sphere(p0 - stitch_dir * 0.010, 0.018, cup_hole_mat)
+    add_sphere(p1 + stitch_dir * 0.010, 0.018, cup_hole_mat)
 
 bpy.ops.object.select_all(action='DESELECT')
-for ob in (cup_body, rim_bottom, rim_top, knob):
+for ob in cup_parts:
     ob.select_set(True)
 bpy.context.view_layer.objects.active = cup_body
 bpy.ops.object.join()

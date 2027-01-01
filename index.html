@@ -1243,7 +1243,7 @@ function loadModels() {
             if (o.isMesh) {
                 o.castShadow = true;
                 o.receiveShadow = true;
-                if (o.material && o.material.name === 'CupRim' && !rimMaterials.includes(o.material)) {
+                if (o.material && o.material.name && o.material.name.startsWith('CupRim') && !rimMaterials.includes(o.material)) {
                     rimMaterials.push(o.material);
                 }
             }
