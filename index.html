@@ -1226,10 +1226,10 @@ const slotPositions = [
     new THREE.Vector3(3.0, .5, 1.0)
 ];
 const SHAKE_DUR = 550;
-const ROLL_DUR = 700;
-const STAGGER = 45;
-const TIP_DUR = 220;
-const RETURN_DUR = 350;
+const ROLL_DUR = 1050;
+const STAGGER = 55;
+const TIP_DUR = 260;
+const RETURN_DUR = 420;
 
 const atlasCache = {};
 function getDiceAtlas(key) {
@@ -1503,10 +1503,10 @@ function updateAnim(now) {
     } else if (elapsed < SHAKE_DUR + rollPhase) {
         const tipT = Math.min((elapsed - SHAKE_DUR) / TIP_DUR, 1);
         const easeCup = tipT*tipT*(3-2*tipT);
-        cupGroup.position.set(0, easeCup*.9 + Math.sin(easeCup*Math.PI)*.18, CUP_REST.z + easeCup*.75);
+        cupGroup.position.set(0, easeCup*1.15 + Math.sin(easeCup*Math.PI)*.10, CUP_REST.z + easeCup*.75);
         cupGroup.rotation.x = easeCup*(-.85);
         cupGroup.rotation.z = easeCup*(-.06);
-        const zoomT = Math.max(0, Math.min((elapsed - SHAKE_DUR) / 420, 1));
+        const zoomT = Math.max(0, Math.min((elapsed - SHAKE_DUR) / 480, 1));
         applyCameraZoom(zoomT*zoomT*(3-2*zoomT));
 
         a.unheld.forEach((idx,k) => {
@@ -1515,19 +1515,19 @@ function updateAnim(now) {
             const delay = k * STAGGER;
             const local = (elapsed - SHAKE_DUR - TIP_DUR - delay) / ROLL_DUR;
             const dk = Math.max(0, Math.min(local, 1));
-            const easeD = 1 - Math.pow(1-dk, 3);
+            const easeD = dk*dk*(3-2*dk);
             const target = slotPositions[idx];
-            const p0 = { x:0, y:.95, z:-.9 };
+            const p0 = { x:0, y:1.1, z:-.9 };
             die.position.x = p0.x + (target.x - p0.x)*easeD;
             die.position.z = p0.z + (target.z - p0.z)*easeD;
-            die.position.y = p0.y + (target.y - p0.y)*easeD + Math.sin(dk*Math.PI)*1.4;
+            die.position.y = p0.y + (target.y - p0.y)*easeD + Math.sin(dk*Math.PI)*.85;
 
-            if (!die.userData.startQuat) {
-                die.userData.startQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(
-                    Math.random()*Math.PI*2, Math.random()*Math.PI*2, Math.random()*Math.PI*2
-                ));
-            }
             const qFinal = finalQuaternion(a.newValues[idx]);
+            if (!die.userData.startQuat) {
+                die.userData.startQuat = qFinal.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(
+                    (Math.random()-.5)*1.2, (Math.random()-.5)*1.2, (Math.random()-.5)*1.2
+                )));
+            }
             die.quaternion.slerpQuaternions(die.userData.startQuat, qFinal, easeD);
             if (dk >= 1) {
                 die.position.copy(target);
@@ -1540,7 +1540,7 @@ function updateAnim(now) {
     } else if (elapsed < SHAKE_DUR + rollPhase + RETURN_DUR) {
         const t = (elapsed - SHAKE_DUR - rollPhase) / RETURN_DUR;
         const ease = t*t*(3-2*t);
-        cupGroup.position.set(0, .9*(1-ease), CUP_REST.z + .75*(1-ease));
+        cupGroup.position.set(0, 1.15*(1-ease), CUP_REST.z + .75*(1-ease));
         cupGroup.rotation.x = -.85*(1-ease);
         cupGroup.rotation.z = -.06*(1-ease);
     } else {
