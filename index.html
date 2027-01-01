@@ -335,6 +335,8 @@
         box-shadow: 0 0 calc(var(--board-size,300px) * .018) var(--player-color);
     }
     .dice-chip .lock { font-size: clamp(9px, 1.3vmin, 11px); }
+    .dice-chip .chip-motif { font-size: clamp(16px, 2.3vmin, 21px); line-height: 1; }
+    .dice-chip .chip-num { font-size: clamp(9px, 1.3vmin, 11px); opacity: .72; font-weight: 800; }
 
     .controls { display: flex; align-items: center; justify-content: center; gap: clamp(8px, 1.6vmin, 14px); flex-wrap: wrap; }
     .roll-info { font-size: clamp(11px, 1.6vmin, 13px); color: rgba(255,255,255,.65); font-weight: 700; }
@@ -372,6 +374,7 @@
     }
     .cat-name { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
     .cat-title { font-weight: 700; font-size: clamp(11px,1.7vmin,14px); }
+    .cat-title .cat-motif { margin-right: 4px; font-size: clamp(13px,1.9vmin,17px); vertical-align: -1px; }
     .cat-hint { font-size: clamp(9px,1.25vmin,11px); color: rgba(255,255,255,.45); }
     .cat-score { font-weight: 800; font-size: clamp(13px,2vmin,16px); min-width: 38px; text-align: right; flex-shrink: 0; }
     .cat-score.filled { color: #fff; }
@@ -571,6 +574,12 @@ const CATEGORIES = [
     { key:'kniffel', title:'Kniffel', hint:'5 gleiche · 50 Punkte', section:'lower' },
     { key:'chance', title:'Chance', hint:'Summe aller Würfel', section:'lower' }
 ];
+
+const UPPER_FACE = { ones:1, twos:2, threes:3, fours:4, fives:5, sixes:6 };
+function motifFace(v) {
+    const t = DICE_THEMES[state.diceTheme];
+    return t && t.type === 'motif' ? t.faces[v - 1] : null;
+}
 
 const $ = id => document.getElementById(id);
 const store = {
@@ -838,8 +847,10 @@ function renderScorecard() {
             scoreHtml = `<span class="cat-score preview">${pts}</span>`;
             clickable = true;
         }
+        const motif = motifFace(UPPER_FACE[c.key]);
+        const titleHtml = motif ? `<span class="cat-motif">${motif}</span>${c.title}` : c.title;
         html += `<div class="score-row ${clickable ? 'clickable' : ''} ${filled ? 'filled-row' : ''}" ${clickable ? `data-cat="${c.key}"` : ''}>
-            <span class="cat-name"><span class="cat-title">${c.title}</span><span class="cat-hint">${c.hint}</span></span>
+            <span class="cat-name"><span class="cat-title">${titleHtml}</span><span class="cat-hint">${c.hint}</span></span>
             ${scoreHtml}
         </div>`;
     });
@@ -875,7 +886,9 @@ function renderDiceChips() {
     if (state.mode !== 'virtual') return;
     $('dice-chips').innerHTML = state.dice.map((v,i) => {
         if (v === null) return `<span class="dice-chip empty">–</span>`;
-        return `<button class="dice-chip ${state.held[i] ? 'held' : ''}" data-i="${i}" type="button">${v}${state.held[i] ? ' <span class="lock">🔒</span>' : ''}</button>`;
+        const motif = motifFace(v);
+        const faceHtml = motif ? `<span class="chip-motif">${motif}</span><span class="chip-num">${v}</span>` : `${v}`;
+        return `<button class="dice-chip ${state.held[i] ? 'held' : ''}" data-i="${i}" type="button">${faceHtml}${state.held[i] ? ' <span class="lock">🔒</span>' : ''}</button>`;
     }).join('');
 }
 
@@ -1064,6 +1077,7 @@ let cameraBasePos = new THREE.Vector3(0, 8.6, 8.2);
 let cameraBaseLook = new THREE.Vector3(0, .35, .25);
 let cameraClosePos = new THREE.Vector3(0, 4.4, 4.9);
 let cameraCloseLook = new THREE.Vector3(0, .45, .65);
+let cameraZoom = 0;
 const camLookTmp = new THREE.Vector3();
 let rimMaterials = [];
 let dieMaterial = null;
@@ -1073,11 +1087,11 @@ let animState = null;
 const raycaster = new THREE.Raycaster();
 const CUP_REST = new THREE.Vector3(0, 0, -1.7);
 const slotPositions = [
-    new THREE.Vector3(-2.2, .5, 1.0),
-    new THREE.Vector3(-1.1, .5, 1.0),
+    new THREE.Vector3(-3.0, .5, 1.0),
+    new THREE.Vector3(-1.5, .5, 1.0),
     new THREE.Vector3(0, .5, 1.0),
-    new THREE.Vector3(1.1, .5, 1.0),
-    new THREE.Vector3(2.2, .5, 1.0)
+    new THREE.Vector3(1.5, .5, 1.0),
+    new THREE.Vector3(3.0, .5, 1.0)
 ];
 const SHAKE_DUR = 550;
 const ROLL_DUR = 700;
@@ -1156,7 +1170,7 @@ function finalQuaternion(value) {
         default: euler = new THREE.Euler(0,0,0);
     }
     const qTop = new THREE.Quaternion().setFromEuler(euler);
-    const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), Math.random()*Math.PI*2);
+    const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), Math.floor(Math.random()*4)*Math.PI/2);
     return qYaw.multiply(qTop);
 }
 
@@ -1278,13 +1292,14 @@ function resizeThree() {
     const narrow = camera.aspect < 1.3;
     cameraBasePos.set(0, narrow ? 9.2 : 8.6, narrow ? 10.2 : 8.2);
     cameraBaseLook.set(0, .35, .25);
-    cameraClosePos.set(0, narrow ? 5.8 : 4.4, narrow ? 6.8 : 4.9);
+    cameraClosePos.set(0, narrow ? 6.8 : 5.4, narrow ? 8.2 : 6.3);
     cameraCloseLook.set(0, .45, .65);
-    if (!animState) applyCameraZoom(0);
+    if (!animState) applyCameraZoom(cameraZoom);
     camera.updateProjectionMatrix();
 }
 
 function applyCameraZoom(t) {
+    cameraZoom = t;
     camera.position.lerpVectors(cameraBasePos, cameraClosePos, t);
     camLookTmp.lerpVectors(cameraBaseLook, cameraCloseLook, t);
     camera.lookAt(camLookTmp);
@@ -1338,7 +1353,7 @@ function startRollAnimation(newValues, held) {
         heldRings[i].visible = false;
         diceMeshes[i].userData.startQuat = null;
     });
-    animState = { start: performance.now(), newValues:[...newValues], held:[...held], unheld };
+    animState = { start: performance.now(), newValues:[...newValues], held:[...held], unheld, startZoom: cameraZoom };
 }
 
 function updateAnim(now) {
@@ -1347,7 +1362,9 @@ function updateAnim(now) {
     const rollPhase = TIP_DUR + ROLL_DUR + STAGGER * 4;
 
     if (elapsed < SHAKE_DUR) {
-        const t = elapsed / SHAKE_DUR;
+        const shakeT = elapsed / SHAKE_DUR;
+        const shakeEase = shakeT*shakeT*(3-2*shakeT);
+        applyCameraZoom((a.startZoom || 0) * (1 - shakeEase));
         cupGroup.position.set(Math.sin(elapsed*.045)*.09, Math.abs(Math.sin(elapsed*.04))*.08, CUP_REST.z);
         cupGroup.rotation.z = Math.sin(elapsed*.05)*.14;
         cupGroup.rotation.x = Math.sin(elapsed*.038)*.07;
@@ -1394,11 +1411,9 @@ function updateAnim(now) {
         cupGroup.position.set(0, .9*(1-ease), CUP_REST.z + .75*(1-ease));
         cupGroup.rotation.x = -.85*(1-ease);
         cupGroup.rotation.z = -.06*(1-ease);
-        applyCameraZoom(1-ease);
     } else {
         cupGroup.position.copy(CUP_REST);
         cupGroup.rotation.set(0,0,0);
-        applyCameraZoom(0);
         animState = null;
         state.animating = false;
         updateUI();
