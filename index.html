@@ -1076,6 +1076,7 @@ const slotPositions = [
 const SHAKE_DUR = 550;
 const ROLL_DUR = 700;
 const STAGGER = 45;
+const TIP_DUR = 220;
 const RETURN_DUR = 350;
 
 const atlasCache = {};
@@ -1248,6 +1249,9 @@ function loadModels() {
                 }
             }
         });
+        // Becher um 180° drehen (Öffnung nach unten), Naht bleibt links vorn sichtbar
+        cupObj.quaternion.setFromAxisAngle(new THREE.Vector3(Math.SQRT1_2, 0, Math.SQRT1_2), Math.PI);
+        cupObj.position.y = 1.27;
         cupGroup.add(cupObj);
         modelsReady = true;
         updateUI();
@@ -1325,7 +1329,7 @@ function startRollAnimation(newValues, held) {
 function updateAnim(now) {
     const a = animState;
     const elapsed = now - a.start;
-    const rollPhase = ROLL_DUR + STAGGER * 4;
+    const rollPhase = TIP_DUR + ROLL_DUR + STAGGER * 4;
 
     if (elapsed < SHAKE_DUR) {
         const t = elapsed / SHAKE_DUR;
@@ -1333,21 +1337,21 @@ function updateAnim(now) {
         cupGroup.rotation.z = Math.sin(elapsed*.05)*.14;
         cupGroup.rotation.x = Math.sin(elapsed*.038)*.07;
     } else if (elapsed < SHAKE_DUR + rollPhase) {
-        const t = Math.min((elapsed - SHAKE_DUR) / rollPhase, 1);
-        const easeCup = t*t*(3-2*t);
-        cupGroup.position.set(-2.8*easeCup, Math.sin(easeCup*Math.PI)*.9, CUP_REST.z + easeCup*.5);
-        cupGroup.rotation.z = easeCup*.9;
-        cupGroup.rotation.x = easeCup*(-.35);
+        const tipT = Math.min((elapsed - SHAKE_DUR) / TIP_DUR, 1);
+        const easeCup = tipT*tipT*(3-2*tipT);
+        cupGroup.position.set(0, easeCup*.9, CUP_REST.z + easeCup*.75);
+        cupGroup.rotation.x = easeCup*(-.85);
+        cupGroup.rotation.z = easeCup*(-.06);
 
         a.unheld.forEach((idx,k) => {
             const die = diceMeshes[idx];
             die.visible = true;
             const delay = k * STAGGER;
-            const local = (elapsed - SHAKE_DUR - delay) / ROLL_DUR;
+            const local = (elapsed - SHAKE_DUR - TIP_DUR - delay) / ROLL_DUR;
             const dk = Math.max(0, Math.min(local, 1));
             const easeD = 1 - Math.pow(1-dk, 3);
             const target = slotPositions[idx];
-            const p0 = { x:0, y:1.3, z:-.9 };
+            const p0 = { x:0, y:.95, z:-.9 };
             die.position.x = p0.x + (target.x - p0.x)*easeD;
             die.position.z = p0.z + (target.z - p0.z)*easeD;
             die.position.y = p0.y + (target.y - p0.y)*easeD + Math.sin(dk*Math.PI)*1.4;
@@ -1370,9 +1374,9 @@ function updateAnim(now) {
     } else if (elapsed < SHAKE_DUR + rollPhase + RETURN_DUR) {
         const t = (elapsed - SHAKE_DUR - rollPhase) / RETURN_DUR;
         const ease = t*t*(3-2*t);
-        cupGroup.position.set(-2.8*(1-ease), 0, CUP_REST.z + .5*(1-ease));
-        cupGroup.rotation.z = .9*(1-ease);
-        cupGroup.rotation.x = -.35*(1-ease);
+        cupGroup.position.set(0, .9*(1-ease), CUP_REST.z + .75*(1-ease));
+        cupGroup.rotation.x = -.85*(1-ease);
+        cupGroup.rotation.z = -.06*(1-ease);
     } else {
         cupGroup.position.copy(CUP_REST);
         cupGroup.rotation.set(0,0,0);
