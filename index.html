@@ -472,6 +472,9 @@
     .modal-actions { display: flex; gap: 10px; justify-content: center; margin-top: clamp(14px,2.4vmin,20px); flex-wrap: wrap; }
     .modal-card .secondary-btn { background: #e2e8f0; color: #0f172a; border-color: transparent; }
     .modal-card .secondary-btn:hover { background: #cbd5e1; }
+    .confirm-card h2 { color: #b45309; }
+    .confirm-text { margin: 0; color: #334155; font-size: clamp(13px,2.2vmin,16px); line-height: 1.45; }
+    .confirm-text b { color: #b45309; }
 
     /* ---------- Compact mobile ---------- */
     @media (max-width: 560px) { .mode-btn { padding: 5px 8px; } }
@@ -568,6 +571,18 @@
                 </aside>
             </main>
         </section>
+    </div>
+
+    <div class="modal" id="confirm-modal">
+        <div class="modal-card confirm-card">
+            <div class="modal-emoji">⚠️</div>
+            <h2>Kategorie streichen?</h2>
+            <p class="confirm-text" id="confirm-text"></p>
+            <div class="modal-actions">
+                <button class="secondary-btn" id="confirm-no-btn">Abbrechen</button>
+                <button class="primary-btn" id="confirm-yes-btn">Streichen</button>
+            </div>
+        </div>
     </div>
 
     <div class="modal" id="end-modal">
@@ -1000,12 +1015,41 @@ function resetTurn() {
     updateUI();
 }
 
-function scoreCategory(cat) {
+let pendingZeroCat = null;
+function categoryDisplayName(catKey) {
+    const cat = CATEGORIES.find(c => c.key === catKey);
+    if (!cat) return catKey;
+    const val = UPPER_FACE[catKey];
+    if (val) {
+        const motif = motifFace(val);
+        const name = motifFaceName(val);
+        if (motif && name) return `${motif} ${name}`;
+    }
+    return cat.title;
+}
+function openZeroConfirm(cat) {
+    pendingZeroCat = cat;
+    const name = categoryDisplayName(cat);
+    $('confirm-text').innerHTML = `„${escapeHtml(name)}“ bringt mit diesen Würfeln <b>0 Punkte</b>.<br>Diese Kategorie wirklich streichen?`;
+    $('confirm-modal').classList.add('show');
+}
+function closeZeroConfirm() {
+    pendingZeroCat = null;
+    $('confirm-modal').classList.remove('show');
+}
+
+function scoreCategory(cat, force = false) {
     if (state.gameOver || state.animating || !diceValid()) return;
     const p = currentPlayer();
     if (p.scores[cat] !== undefined && p.scores[cat] !== null) return;
 
-    p.scores[cat] = calcScore(cat, state.dice);
+    const pts = calcScore(cat, state.dice);
+    if (!force && pts === 0) {
+        openZeroConfirm(cat);
+        return;
+    }
+
+    p.scores[cat] = pts;
     playSound('score');
 
     if (allDone()) {
@@ -1532,6 +1576,15 @@ $('scorecard').addEventListener('click', e => {
     if (!row || state.gameOver || state.animating) return;
     scoreCategory(row.dataset.cat);
 });
+$('confirm-no-btn').addEventListener('click', closeZeroConfirm);
+$('confirm-yes-btn').addEventListener('click', () => {
+    const cat = pendingZeroCat;
+    closeZeroConfirm();
+    if (cat) scoreCategory(cat, true);
+});
+$('confirm-modal').addEventListener('click', e => {
+    if (e.target === $('confirm-modal')) closeZeroConfirm();
+});
 
 // Face pad
 function buildFacePad() {
@@ -1561,6 +1614,10 @@ function applyDiceTheme(key) {
 }
 
 window.addEventListener('keydown', e => {
+    if ($('confirm-modal').classList.contains('show')) {
+        if (e.key === 'Escape') closeZeroConfirm();
+        return;
+    }
     if (state.screen !== 'game') return;
     if (state.mode === 'real') {
         if (e.key >= '1' && e.key <= '6') { e.preventDefault(); setDieValue(+e.key); }
