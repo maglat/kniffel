@@ -366,11 +366,21 @@
         transition: background .15s ease, border-color .15s ease, transform .15s ease;
         flex-shrink: 0;
     }
-    .score-row.clickable { cursor: pointer; }
+    .score-row.clickable {
+        cursor: pointer;
+        border-color: color-mix(in srgb, var(--player-color) 38%, rgba(255,255,255,.06));
+        background: color-mix(in srgb, var(--player-color) 9%, rgba(255,255,255,.045));
+        animation: selectableGlow 1.9s ease-in-out infinite;
+    }
+    @keyframes selectableGlow {
+        0%, 100% { box-shadow: 0 0 0 rgba(0,0,0,0); }
+        50% { box-shadow: 0 0 calc(var(--board-size,300px) * .022) color-mix(in srgb, var(--player-color) 50%, transparent); }
+    }
     .score-row.clickable:hover {
         background: color-mix(in srgb, var(--player-color) 22%, rgba(255,255,255,.05));
         border-color: var(--player-color);
         transform: translateX(2px);
+        animation-play-state: paused;
     }
     .cat-name { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
     .cat-title { font-weight: 700; font-size: clamp(11px,1.7vmin,14px); }
@@ -380,7 +390,13 @@
     .cat-score.filled { color: #fff; }
     .cat-score.preview { color: var(--player-color); opacity: .9; }
     .cat-score.empty { color: rgba(255,255,255,.25); }
-    .score-row.filled-row { opacity: .82; }
+    .score-row.filled-row {
+        opacity: 1;
+        background: rgba(52,211,153,.10);
+        border-color: rgba(52,211,153,.42);
+    }
+    .score-row.filled-row .cat-title::after { content: ' ✓'; color: #34d399; font-weight: 800; }
+    .score-row.filled-row .cat-score.filled { color: #a7f3d0; }
     .bonus-row { background: rgba(251,191,36,.07); border-color: rgba(251,191,36,.18); }
     .bonus-row.reached { background: rgba(251,191,36,.18); border-color: rgba(251,191,36,.7); }
     .bonus-row .cat-score { color: #fbbf24; }
@@ -394,6 +410,24 @@
         font-weight: 800; font-size: clamp(12px,1.8vmin,15px);
     }
     .total-box b { font-size: clamp(20px,3vmin,28px); color: var(--player-color); }
+
+    /* iPad / kleine Laptop-Querformate: komplette Scorecard ohne Scrollen */
+    @media (min-width: 861px) and (max-height: 900px) {
+        .score-panel { padding: 8px; }
+        .score-header { padding: 5px 10px; margin-bottom: 5px; font-size: 14px; border-radius: 10px; }
+        .scorecard { gap: 2px; padding-right: 2px; }
+        .score-section-label { margin: 2px 4px 0; font-size: 9px; }
+        .score-row { padding: 3px 8px; border-radius: 8px; gap: 6px; }
+        .cat-title { font-size: 12px; }
+        .cat-title .cat-motif { font-size: 14px; margin-right: 3px; }
+        .cat-hint { font-size: 8.5px; }
+        .cat-score { font-size: 13px; min-width: 32px; }
+        .total-box { margin-top: 5px; padding: 6px 10px; font-size: 12px; border-radius: 10px; }
+        .total-box b { font-size: 20px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .score-row.clickable { animation: none; }
+    }
 
     /* ---------- Modal ---------- */
     .modal {
@@ -551,12 +585,12 @@ const PALETTE = ['#f87171','#fb923c','#facc15','#a3e635','#34d399','#2dd4bf','#3
 
 const DICE_THEMES = {
     pips: { name:'Augen', icon:'🎲', type:'pips' },
-    animals: { name:'Tiere', icon:'🐾', type:'motif', faces:['🐶','🐱','🦊','🐼','🐸','🐵'] },
-    fruits: { name:'Früchte', icon:'🍓', type:'motif', faces:['🍎','🍌','🍇','🍓','🍊','🍉'] },
-    christmas: { name:'Weihnachten', icon:'🎄', type:'motif', faces:['🎄','🎅','⛄','🎁','🔔','🍪'] },
-    space: { name:'Weltraum', icon:'🚀', type:'motif', faces:['🚀','🪐','🌕','⭐','👽','🛸'] },
-    ocean: { name:'Ozean', icon:'🌊', type:'motif', faces:['🐙','🐠','🐬','🐳','🦈','🐚'] },
-    sweets: { name:'Süßes', icon:'🍩', type:'motif', faces:['🍩','🍪','🧁','🍫','🍬','🍭'] }
+    animals: { name:'Tiere', icon:'🐾', type:'motif', faces:['🐶','🐱','🦊','🐼','🐸','🐵'], faceNames:['Hund','Katze','Fuchs','Panda','Frosch','Affe'] },
+    fruits: { name:'Früchte', icon:'🍓', type:'motif', faces:['🍎','🍌','🍇','🍓','🍊','🍉'], faceNames:['Apfel','Banane','Trauben','Erdbeere','Orange','Wassermelone'] },
+    christmas: { name:'Weihnachten', icon:'🎄', type:'motif', faces:['🎄','🎅','⛄','🎁','🔔','🍪'], faceNames:['Weihnachtsbaum','Weihnachtsmann','Schneemann','Geschenk','Glocke','Keks'] },
+    space: { name:'Weltraum', icon:'🚀', type:'motif', faces:['🚀','🪐','🌕','⭐','👽','🛸'], faceNames:['Rakete','Planet','Mond','Stern','Alien','UFO'] },
+    ocean: { name:'Ozean', icon:'🌊', type:'motif', faces:['🐙','🐠','🐬','🐳','🦈','🐚'], faceNames:['Oktopus','Fisch','Delfin','Wal','Hai','Muschel'] },
+    sweets: { name:'Süßes', icon:'🍩', type:'motif', faces:['🍩','🍪','🧁','🍫','🍬','🍭'], faceNames:['Donut','Keks','Cupcake','Schokolade','Bonbon','Lolli'] }
 };
 
 const CATEGORIES = [
@@ -579,6 +613,10 @@ const UPPER_FACE = { ones:1, twos:2, threes:3, fours:4, fives:5, sixes:6 };
 function motifFace(v) {
     const t = DICE_THEMES[state.diceTheme];
     return t && t.type === 'motif' ? t.faces[v - 1] : null;
+}
+function motifFaceName(v) {
+    const t = DICE_THEMES[state.diceTheme];
+    return t && t.type === 'motif' && t.faceNames ? t.faceNames[v - 1] : null;
 }
 
 const $ = id => document.getElementById(id);
@@ -848,9 +886,11 @@ function renderScorecard() {
             clickable = true;
         }
         const motif = motifFace(UPPER_FACE[c.key]);
-        const titleHtml = motif ? `<span class="cat-motif">${motif}</span>${c.title}` : c.title;
+        const motifName = motifFaceName(UPPER_FACE[c.key]);
+        const titleHtml = motif ? `<span class="cat-motif">${motif}</span>${motifName}` : c.title;
+        const hintHtml = motifName ? `Summe der Würfel mit ${motifName}` : c.hint;
         html += `<div class="score-row ${clickable ? 'clickable' : ''} ${filled ? 'filled-row' : ''}" ${clickable ? `data-cat="${c.key}"` : ''}>
-            <span class="cat-name"><span class="cat-title">${titleHtml}</span><span class="cat-hint">${c.hint}</span></span>
+            <span class="cat-name"><span class="cat-title">${titleHtml}</span><span class="cat-hint">${hintHtml}</span></span>
             ${scoreHtml}
         </div>`;
     });
