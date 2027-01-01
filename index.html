@@ -366,15 +366,15 @@
         transition: background .15s ease, border-color .15s ease, transform .15s ease;
         flex-shrink: 0;
     }
-    .score-row.clickable {
-        cursor: pointer;
-        border-color: color-mix(in srgb, var(--player-color) 38%, rgba(255,255,255,.06));
-        background: color-mix(in srgb, var(--player-color) 9%, rgba(255,255,255,.045));
-        animation: selectableGlow 1.9s ease-in-out infinite;
+    .score-row.clickable { cursor: pointer; }
+    .score-row.clickable.eligible {
+        border-color: rgba(251,146,60,.55);
+        background: rgba(251,146,60,.10);
+        animation: eligibleGlow 1.7s ease-in-out infinite;
     }
-    @keyframes selectableGlow {
-        0%, 100% { box-shadow: 0 0 0 rgba(0,0,0,0); }
-        50% { box-shadow: 0 0 calc(var(--board-size,300px) * .022) color-mix(in srgb, var(--player-color) 50%, transparent); }
+    @keyframes eligibleGlow {
+        0%, 100% { box-shadow: 0 0 0 rgba(251,146,60,0); border-color: rgba(251,146,60,.45); }
+        50% { box-shadow: 0 0 calc(var(--board-size,300px) * .025) rgba(251,146,60,.55); border-color: rgba(251,146,60,.95); }
     }
     .score-row.clickable:hover {
         background: color-mix(in srgb, var(--player-color) 22%, rgba(255,255,255,.05));
@@ -388,7 +388,8 @@
     .cat-hint { font-size: clamp(9px,1.25vmin,11px); color: rgba(255,255,255,.45); }
     .cat-score { font-weight: 800; font-size: clamp(13px,2vmin,16px); min-width: 38px; text-align: right; flex-shrink: 0; }
     .cat-score.filled { color: #fff; }
-    .cat-score.preview { color: var(--player-color); opacity: .9; }
+    .cat-score.preview { color: rgba(255,255,255,.4); opacity: .9; }
+    .score-row.eligible .cat-score.preview { color: #fdba74; opacity: 1; }
     .cat-score.empty { color: rgba(255,255,255,.25); }
     .score-row.filled-row {
         opacity: 1;
@@ -425,8 +426,21 @@
         .total-box { margin-top: 5px; padding: 6px 10px; font-size: 12px; border-radius: 10px; }
         .total-box b { font-size: 20px; }
     }
+    @media (min-width: 861px) and (max-height: 800px) {
+        .score-panel { padding: 7px; }
+        .score-header { padding: 4px 8px; margin-bottom: 4px; font-size: 13px; }
+        .scorecard { gap: 1px; }
+        .score-section-label { margin: 1px 4px 0; font-size: 8px; }
+        .score-row { padding: 1px 7px; border-radius: 7px; }
+        .cat-title { font-size: 11px; }
+        .cat-title .cat-motif { font-size: 13px; }
+        .cat-hint { font-size: 8px; }
+        .cat-score { font-size: 12px; min-width: 28px; }
+        .total-box { margin-top: 4px; padding: 4px 8px; font-size: 11px; }
+        .total-box b { font-size: 18px; }
+    }
     @media (prefers-reduced-motion: reduce) {
-        .score-row.clickable { animation: none; }
+        .score-row.clickable.eligible { animation: none; }
     }
 
     /* ---------- Modal ---------- */
@@ -878,18 +892,20 @@ function renderScorecard() {
         const filled = p.scores[c.key] !== undefined && p.scores[c.key] !== null;
         let scoreHtml = '<span class="cat-score empty">–</span>';
         let clickable = false;
+        let eligible = false;
         if (filled) {
             scoreHtml = `<span class="cat-score filled">${p.scores[c.key]}</span>`;
         } else if (valid && !state.gameOver) {
             const pts = calcScore(c.key, state.dice);
             scoreHtml = `<span class="cat-score preview">${pts}</span>`;
             clickable = true;
+            eligible = pts > 0;
         }
         const motif = motifFace(UPPER_FACE[c.key]);
         const motifName = motifFaceName(UPPER_FACE[c.key]);
         const titleHtml = motif ? `<span class="cat-motif">${motif}</span>${motifName}` : c.title;
         const hintHtml = motifName ? `Summe der Würfel mit ${motifName}` : c.hint;
-        html += `<div class="score-row ${clickable ? 'clickable' : ''} ${filled ? 'filled-row' : ''}" ${clickable ? `data-cat="${c.key}"` : ''}>
+        html += `<div class="score-row ${clickable ? 'clickable' : ''} ${eligible ? 'eligible' : ''} ${filled ? 'filled-row' : ''}" ${clickable ? `data-cat="${c.key}"` : ''}>
             <span class="cat-name"><span class="cat-title">${titleHtml}</span><span class="cat-hint">${hintHtml}</span></span>
             ${scoreHtml}
         </div>`;
@@ -906,14 +922,16 @@ function renderScorecard() {
         const filled = p.scores[c.key] !== undefined && p.scores[c.key] !== null;
         let scoreHtml = '<span class="cat-score empty">–</span>';
         let clickable = false;
+        let eligible = false;
         if (filled) {
             scoreHtml = `<span class="cat-score filled">${p.scores[c.key]}</span>`;
         } else if (valid && !state.gameOver) {
             const pts = calcScore(c.key, state.dice);
             scoreHtml = `<span class="cat-score preview">${pts}</span>`;
             clickable = true;
+            eligible = pts > 0;
         }
-        html += `<div class="score-row ${clickable ? 'clickable' : ''} ${filled ? 'filled-row' : ''}" ${clickable ? `data-cat="${c.key}"` : ''}>
+        html += `<div class="score-row ${clickable ? 'clickable' : ''} ${eligible ? 'eligible' : ''} ${filled ? 'filled-row' : ''}" ${clickable ? `data-cat="${c.key}"` : ''}>
             <span class="cat-name"><span class="cat-title">${c.title}</span><span class="cat-hint">${c.hint}</span></span>
             ${scoreHtml}
         </div>`;
