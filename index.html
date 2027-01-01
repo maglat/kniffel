@@ -176,6 +176,16 @@
     .mode-btn.active { background: #fff; color: #1e293b; box-shadow: 0 2px 12px rgba(0,0,0,.25); }
 
     .topbar-actions { display: flex; align-items: center; gap: 6px; }
+    .theme-select {
+        appearance: none; -webkit-appearance: none;
+        background: rgba(15,23,42,.55); color: #fff;
+        border: 1px solid rgba(255,255,255,.16); border-radius: 999px;
+        padding: 6px 10px; font-family: inherit; font-size: clamp(11px,1.7vmin,13px);
+        font-weight: 700; cursor: pointer; outline: none;
+        backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+        max-width: 132px;
+    }
+    .theme-select option { color: #0f172a; background: #fff; }
     .icon-btn {
         width: clamp(30px, 4.4vmin, 38px); height: clamp(30px, 4.4vmin, 38px);
         display: inline-flex; align-items: center; justify-content: center;
@@ -275,6 +285,26 @@
     .real-die.selected { border-color: var(--player-color); box-shadow: 0 0 calc(var(--board-size,300px) * .025) var(--player-color); transform: translateY(-3px) scale(1.04); }
     .real-die.empty { background: rgba(255,255,255,.06); border: 2px dashed rgba(255,255,255,.28); color: rgba(255,255,255,.35); font-size: clamp(20px,3vmin,28px); font-weight: 800; }
     .real-die svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 4px 8px rgba(0,0,0,.3)); }
+    .motif-die {
+        position: relative; width: 100%; height: 100%;
+        display: flex; align-items: center; justify-content: center;
+        border-radius: inherit; background: #fffdf7;
+        box-shadow: inset 0 0 0 2px rgba(15,23,42,.12);
+        overflow: hidden;
+    }
+    .motif-die .motif-emoji {
+        font-family: 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif;
+        line-height: 1; filter: drop-shadow(0 3px 5px rgba(0,0,0,.18));
+    }
+    .real-die .motif-emoji { font-size: clamp(24px, 5vmin, 44px); }
+    .face-btn .motif-emoji { font-size: clamp(20px, 4vmin, 32px); }
+    .motif-num {
+        position: absolute; right: 5%; bottom: 5%;
+        min-width: 26%; aspect-ratio: 1;
+        display: flex; align-items: center; justify-content: center;
+        border-radius: 50%; background: rgba(15,23,42,.9); color: #fff;
+        font-weight: 800; font-size: clamp(8px, 1.4vmin, 12px);
+    }
 
     .face-pad { display: flex; gap: clamp(4px, .8vmin, 8px); flex-wrap: wrap; justify-content: center; }
     .face-btn {
@@ -444,6 +474,7 @@
                     <button class="mode-btn" data-mode="real">✋ Echte Würfel</button>
                 </div>
                 <div class="topbar-actions">
+                    <select class="theme-select" id="dice-theme-select" aria-label="Würfel-Motiv"></select>
                     <button class="icon-btn" id="sound-btn" aria-label="Ton umschalten">🔊</button>
                     <button class="icon-btn" id="restart-btn" aria-label="Neues Spiel">🔄</button>
                     <button class="icon-btn" id="setup-btn" aria-label="Spieler ändern">⚙️</button>
@@ -502,10 +533,28 @@
 
     <canvas id="fx-canvas"></canvas>
 
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.min.js"
+  }
+}
+</script>
 <script type="module">
-import * as THREE from './vendor/three.module.min.js';
+import * as THREE from 'three';
+import { GLTFLoader } from './vendor/addons/loaders/GLTFLoader.js';
 
 const PALETTE = ['#f87171','#fb923c','#facc15','#a3e635','#34d399','#2dd4bf','#38bdf8','#60a5fa','#a78bfa','#f472b6'];
+
+const DICE_THEMES = {
+    pips: { name:'Augen', icon:'🎲', type:'pips' },
+    animals: { name:'Tiere', icon:'🐾', type:'motif', faces:['🐶','🐱','🦊','🐼','🐸','🐵'] },
+    fruits: { name:'Früchte', icon:'🍓', type:'motif', faces:['🍎','🍌','🍇','🍓','🍊','🍉'] },
+    christmas: { name:'Weihnachten', icon:'🎄', type:'motif', faces:['🎄','🎅','⛄','🎁','🔔','🍪'] },
+    space: { name:'Weltraum', icon:'🚀', type:'motif', faces:['🚀','🪐','🌕','⭐','👽','🛸'] },
+    ocean: { name:'Ozean', icon:'🌊', type:'motif', faces:['🐙','🐠','🐬','🐳','🦈','🐚'] },
+    sweets: { name:'Süßes', icon:'🍩', type:'motif', faces:['🍩','🍪','🧁','🍫','🍬','🍭'] }
+};
 
 const CATEGORIES = [
     { key:'ones', title:'Einser', hint:'Summe der Einser', section:'upper' },
@@ -532,6 +581,7 @@ const store = {
 const state = {
     screen: 'setup',
     mode: store.get('kniffel.mode', 'virtual'),
+    diceTheme: DICE_THEMES[store.get('kniffel.diceTheme', 'pips')] ? store.get('kniffel.diceTheme', 'pips') : 'pips',
     sound: store.get('kniffel.sound', 'on') !== 'off',
     players: [],
     currentPlayerIndex: 0,
@@ -722,6 +772,11 @@ function flatDieSvg(value) {
     const pips = PIP_MAP[value].map(([x,y]) => `<circle cx="${x}" cy="${y}" r="8.5" fill="#1e293b"/>`).join('');
     return `<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="4" y="4" width="92" height="92" rx="18" fill="#fffdf7"/><rect x="4" y="4" width="92" height="92" rx="18" fill="none" stroke="rgba(15,23,42,.18)" stroke-width="3"/>${pips}</svg>`;
 }
+function flatDieHtml(value) {
+    const theme = DICE_THEMES[state.diceTheme];
+    if (!theme || theme.type === 'pips') return flatDieSvg(value);
+    return `<div class="motif-die"><span class="motif-emoji">${theme.faces[value - 1]}</span><span class="motif-num">${value}</span></div>`;
+}
 
 /* ---------- Setup screen ---------- */
 function renderSetupPlayers() {
@@ -827,14 +882,14 @@ function renderDiceChips() {
 function renderRealPanel() {
     if (state.mode !== 'real') return;
     $('real-dice-row').innerHTML = state.dice.map((v,i) =>
-        `<button class="real-die ${state.selectedDie === i ? 'selected' : ''} ${v === null ? 'empty' : ''}" data-i="${i}" type="button">${v === null ? '–' : flatDieSvg(v)}</button>`
+        `<button class="real-die ${state.selectedDie === i ? 'selected' : ''} ${v === null ? 'empty' : ''}" data-i="${i}" type="button">${v === null ? '–' : flatDieHtml(v)}</button>`
     ).join('');
 }
 
 function updateControls() {
     if (state.mode === 'virtual') {
         const allHeld = state.dice.every((v,i) => v !== null && state.held[i]);
-        $('roll-btn').disabled = state.animating || state.gameOver || state.rollsUsed >= 3 || allHeld;
+        $('roll-btn').disabled = !modelsReady || state.animating || state.gameOver || state.rollsUsed >= 3 || allHeld;
         $('roll-btn').textContent = state.rollsUsed === 0 ? '🎲 Würfeln' : `🎲 Nochmal (${3 - state.rollsUsed})`;
         $('roll-info').textContent = `Wurf ${state.rollsUsed}/3`;
     }
@@ -853,7 +908,7 @@ function updateUI() {
     renderRealPanel();
     updateControls();
     syncSceneDice();
-    if (rimMat) rimMat.color.set(p.color);
+    rimMaterials.forEach(m => m.color.set(p.color));
 }
 
 /* ---------- Turn flow ---------- */
@@ -979,7 +1034,7 @@ function toggleHold(i) {
 }
 
 function rollVirtual() {
-    if (state.mode !== 'virtual' || state.gameOver || state.animating || state.rollsUsed >= 3) return;
+    if (state.mode !== 'virtual' || state.gameOver || state.animating || state.rollsUsed >= 3 || !modelsReady) return;
     if (state.dice.every((v,i) => v !== null && state.held[i])) return;
 
     state.rollsUsed++;
@@ -1003,7 +1058,10 @@ function setMode(mode) {
 }
 
 /* ---------- Three.js scene ---------- */
-let renderer, scene, camera, cupGroup, rimMat;
+let renderer, scene, camera, cupGroup;
+let rimMaterials = [];
+let dieMaterial = null;
+let modelsReady = false;
 let diceMeshes = [], heldRings = [];
 let animState = null;
 const raycaster = new THREE.Raycaster();
@@ -1020,27 +1078,62 @@ const ROLL_DUR = 700;
 const STAGGER = 45;
 const RETURN_DUR = 350;
 
-function makeFaceTexture(value) {
+const atlasCache = {};
+function getDiceAtlas(key) {
+    const theme = DICE_THEMES[key] || DICE_THEMES.pips;
+    if (atlasCache[key]) return atlasCache[key];
+
     const c = document.createElement('canvas');
-    c.width = c.height = 256;
+    c.width = 1536; c.height = 1024;
     const g = c.getContext('2d');
-    g.fillStyle = '#fffdf7';
-    g.fillRect(0,0,256,256);
-    g.fillStyle = '#1e293b';
     const layouts = {
-        1: [[128,128]],
-        2: [[76,76],[180,180]],
-        3: [[64,64],[128,128],[192,192]],
-        4: [[78,78],[178,78],[78,178],[178,178]],
-        5: [[70,70],[186,70],[128,128],[70,186],[186,186]],
-        6: [[78,64],[178,64],[78,128],[178,128],[78,192],[178,192]]
+        1: [[50,50]],
+        2: [[28,28],[72,72]],
+        3: [[24,24],[50,50],[76,76]],
+        4: [[28,28],[72,28],[28,72],[72,72]],
+        5: [[26,26],[74,26],[50,50],[26,74],[74,74]],
+        6: [[28,24],[72,24],[28,50],[72,50],[28,76],[72,76]]
     };
-    layouts[value].forEach(([x,y]) => {
-        g.beginPath(); g.arc(x,y,21,0,Math.PI*2); g.fill();
-    });
+
+    for (let v = 1; v <= 6; v++) {
+        const col = (v - 1) % 3;
+        const row = Math.floor((v - 1) / 3);
+        const ox = col * 512, oy = row * 512;
+        g.fillStyle = '#fffdf7';
+        g.fillRect(ox, oy, 512, 512);
+        g.strokeStyle = 'rgba(15,23,42,.08)';
+        g.lineWidth = 8;
+        g.strokeRect(ox + 6, oy + 6, 500, 500);
+
+        if (theme.type === 'pips') {
+            g.fillStyle = '#1e293b';
+            layouts[v].forEach(([x,y]) => {
+                g.beginPath();
+                g.arc(ox + x * 5.12, oy + y * 5.12, 43.5, 0, Math.PI * 2);
+                g.fill();
+            });
+        } else {
+            g.font = '270px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+            g.textAlign = 'center';
+            g.textBaseline = 'middle';
+            g.fillStyle = '#000';
+            g.fillText(theme.faces[v - 1], ox + 248, oy + 220);
+            g.beginPath();
+            g.arc(ox + 416, oy + 416, 68, 0, Math.PI * 2);
+            g.fillStyle = 'rgba(15,23,42,.92)';
+            g.fill();
+            g.fillStyle = '#fff';
+            g.font = 'bold 78px Inter, sans-serif';
+            g.fillText(String(v), ox + 416, oy + 421);
+        }
+    }
+
     const tex = new THREE.CanvasTexture(c);
+    tex.flipY = false;
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    atlasCache[key] = tex;
     return tex;
 }
 
@@ -1102,37 +1195,11 @@ function initThree() {
     table.receiveShadow = true;
     scene.add(table);
 
-    // Cup
     cupGroup = new THREE.Group();
-    const cupMat = new THREE.MeshStandardMaterial({ color:0x7f1d1d, roughness:.42, metalness:.18 });
-    const cupMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.05,1.35,2.4,48,1,false), cupMat);
-    cupMesh.position.y = 1.2;
-    cupMesh.castShadow = true; cupMesh.receiveShadow = true;
-    cupGroup.add(cupMesh);
-    rimMat = new THREE.MeshStandardMaterial({ color:0xfbbf24, roughness:.22, metalness:.85 });
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.35,.09,16,64), rimMat);
-    rim.rotation.x = Math.PI/2; rim.position.y = .05; rim.castShadow = true;
-    cupGroup.add(rim);
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(.16,24,16), rimMat);
-    knob.position.y = 2.45;
-    cupGroup.add(knob);
     cupGroup.position.copy(CUP_REST);
     scene.add(cupGroup);
 
-    // Dice materials (BoxGeometry order: +X,-X,+Y,-Y,+Z,-Z)
-    const faceTex = {};
-    for (let v = 1; v <= 6; v++) faceTex[v] = makeFaceTexture(v);
-    const matFor = v => new THREE.MeshStandardMaterial({ map:faceTex[v], roughness:.32, metalness:.04 });
-    const diceMaterials = [matFor(1), matFor(6), matFor(2), matFor(5), matFor(3), matFor(4)];
-    const diceGeo = new THREE.BoxGeometry(1,1,1);
-
     for (let i = 0; i < 5; i++) {
-        const die = new THREE.Mesh(diceGeo, diceMaterials);
-        die.castShadow = true; die.receiveShadow = true;
-        die.visible = false;
-        scene.add(die);
-        diceMeshes.push(die);
-
         const ringMat = new THREE.MeshBasicMaterial({ color:0xfbbf24, transparent:true, opacity:.9, side:THREE.DoubleSide });
         const ring = new THREE.Mesh(new THREE.RingGeometry(.62,.8,40), ringMat);
         ring.rotation.x = -Math.PI/2;
@@ -1145,6 +1212,49 @@ function initThree() {
     renderer.domElement.addEventListener('pointerdown', onThreePointerDown);
     resizeThree();
     animateThree();
+    loadModels();
+}
+
+function loadModels() {
+    const loader = new GLTFLoader();
+    Promise.all([
+        loader.loadAsync('./assets/die.glb'),
+        loader.loadAsync('./assets/cup.glb')
+    ]).then(([dieGltf, cupGltf]) => {
+        const dieNode = dieGltf.scene.getObjectByName('Die') || dieGltf.scene.children[0];
+        const dieGeo = dieNode.geometry;
+        dieMaterial = new THREE.MeshStandardMaterial({
+            map: getDiceAtlas(state.diceTheme),
+            roughness: .32,
+            metalness: .04
+        });
+
+        for (let i = 0; i < 5; i++) {
+            const die = new THREE.Mesh(dieGeo, dieMaterial);
+            die.castShadow = true;
+            die.receiveShadow = true;
+            die.visible = false;
+            scene.add(die);
+            diceMeshes.push(die);
+        }
+
+        const cupObj = cupGltf.scene.getObjectByName('Cup') || cupGltf.scene.children[0];
+        cupObj.traverse(o => {
+            if (o.isMesh) {
+                o.castShadow = true;
+                o.receiveShadow = true;
+                if (o.material && o.material.name === 'CupRim' && !rimMaterials.includes(o.material)) {
+                    rimMaterials.push(o.material);
+                }
+            }
+        });
+        cupGroup.add(cupObj);
+        modelsReady = true;
+        updateUI();
+    }).catch(err => {
+        console.error('3D-Modelle konnten nicht geladen werden', err);
+        if (window.__errs) window.__errs.push('3D model load failed');
+    });
 }
 
 function resizeThree() {
@@ -1176,7 +1286,7 @@ function onThreePointerDown(e) {
 }
 
 function syncSceneDice() {
-    if (!renderer) return;
+    if (!renderer || !modelsReady) return;
     const color = currentPlayer() ? currentPlayer().color : '#fbbf24';
     for (let i = 0; i < 5; i++) {
         const v = state.dice[i];
@@ -1328,14 +1438,30 @@ $('scorecard').addEventListener('click', e => {
 });
 
 // Face pad
-for (let v = 1; v <= 6; v++) {
-    const btn = document.createElement('button');
-    btn.className = 'face-btn';
-    btn.type = 'button';
-    btn.dataset.value = v;
-    btn.innerHTML = flatDieSvg(v);
-    btn.addEventListener('click', () => setDieValue(v));
-    $('face-pad').appendChild(btn);
+function buildFacePad() {
+    $('face-pad').innerHTML = '';
+    for (let v = 1; v <= 6; v++) {
+        const btn = document.createElement('button');
+        btn.className = 'face-btn';
+        btn.type = 'button';
+        btn.dataset.value = v;
+        btn.innerHTML = flatDieHtml(v);
+        btn.addEventListener('click', () => setDieValue(v));
+        $('face-pad').appendChild(btn);
+    }
+}
+
+function applyDiceTheme(key) {
+    if (!DICE_THEMES[key]) key = 'pips';
+    state.diceTheme = key;
+    store.set('kniffel.diceTheme', key);
+    $('dice-theme-select').value = key;
+    if (dieMaterial) {
+        dieMaterial.map = getDiceAtlas(key);
+        dieMaterial.needsUpdate = true;
+    }
+    buildFacePad();
+    updateUI();
 }
 
 window.addEventListener('keydown', e => {
@@ -1361,6 +1487,16 @@ function updateSoundBtn() {
 }
 
 /* ---------- Init ---------- */
+Object.entries(DICE_THEMES).forEach(([key, t]) => {
+    const opt = document.createElement('option');
+    opt.value = key;
+    opt.textContent = `${t.icon} ${t.name}`;
+    $('dice-theme-select').appendChild(opt);
+});
+$('dice-theme-select').value = state.diceTheme;
+$('dice-theme-select').addEventListener('change', e => applyDiceTheme(e.target.value));
+buildFacePad();
+
 renderSetupPlayers();
 updateSoundBtn();
 document.body.classList.toggle('mode-real', state.mode === 'real');
