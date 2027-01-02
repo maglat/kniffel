@@ -385,6 +385,10 @@
     .cat-name { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
     .cat-title { font-weight: 700; font-size: clamp(11px,1.7vmin,14px); }
     .cat-title .cat-motif { margin-right: 4px; font-size: clamp(13px,1.9vmin,17px); vertical-align: -1px; }
+    .cat-example { display: inline-flex; align-items: center; gap: 1px; margin-left: 4px; vertical-align: -2px; }
+    .cat-ex-die { width: clamp(11px,1.55vmin,15px); height: clamp(11px,1.55vmin,15px); display: inline-block; flex-shrink: 0; }
+    .cat-ex-die svg { width: 100%; height: 100%; display: block; }
+    .cat-ex-motif { font-family: 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif; font-size: clamp(11px,1.55vmin,15px); line-height: 1; flex-shrink: 0; }
     .cat-hint { font-size: clamp(9px,1.25vmin,11px); color: rgba(255,255,255,.45); }
     .cat-score { font-weight: 800; font-size: clamp(13px,2vmin,16px); min-width: 38px; text-align: right; flex-shrink: 0; }
     .cat-score.filled { color: #fff; }
@@ -450,6 +454,9 @@
         .score-row { padding: 3px 8px; border-radius: 8px; gap: 6px; }
         .cat-title { font-size: 12px; }
         .cat-title .cat-motif { font-size: 14px; margin-right: 3px; }
+        .cat-example { margin-left: 3px; gap: 0px; }
+        .cat-ex-die { width: 11px; height: 11px; }
+        .cat-ex-motif { font-size: 11px; }
         .cat-hint { font-size: 8.5px; }
         .cat-score { font-size: 13px; min-width: 32px; }
         .total-box { margin-top: 5px; padding: 6px 10px; font-size: 12px; border-radius: 10px; }
@@ -463,6 +470,9 @@
         .score-row { padding: 1px 7px; border-radius: 7px; }
         .cat-title { font-size: 11px; }
         .cat-title .cat-motif { font-size: 13px; }
+        .cat-example { margin-left: 2px; gap: 0px; }
+        .cat-ex-die { width: 10px; height: 10px; }
+        .cat-ex-motif { font-size: 10px; }
         .cat-hint { font-size: 8px; }
         .cat-score { font-size: 12px; min-width: 28px; }
         .total-box { margin-top: 4px; padding: 4px 8px; font-size: 11px; }
@@ -891,6 +901,25 @@ function flatDieHtml(value) {
     return `<div class="motif-die"><span class="motif-emoji">${theme.faces[value - 1]}</span><span class="motif-num">${value}</span></div>`;
 }
 
+const LOWER_EXAMPLES = {
+    threeKind: [4,4,4],
+    fourKind: [4,4,4,4],
+    fullHouse: [4,4,4,2,2],
+    smallStraight: [1,2,3,4],
+    largeStraight: [1,2,3,4,5],
+    kniffel: [5,5,5,5,5],
+    chance: [1,2,3,4,5]
+};
+function lowerExampleHtml(key) {
+    const vals = LOWER_EXAMPLES[key];
+    if (!vals) return '';
+    const theme = DICE_THEMES[state.diceTheme];
+    if (!theme || theme.type === 'pips') {
+        return vals.map(v => `<span class="cat-ex-die">${flatDieSvg(v)}</span>`).join('');
+    }
+    return vals.map(v => `<span class="cat-ex-motif">${theme.faces[v - 1]}</span>`).join('');
+}
+
 /* ---------- Setup screen ---------- */
 function renderSetupPlayers() {
     $('count-display').textContent = setupPlayers.length;
@@ -984,7 +1013,7 @@ function renderScorecard() {
             eligible = pts > 0;
         }
         html += `<div class="score-row ${clickable ? 'clickable' : ''} ${eligible ? 'eligible' : ''} ${filled ? 'filled-row' : ''}" style="--row-i:${idx + 7}" data-cat="${c.key}">
-            <span class="cat-name"><span class="cat-title">${c.title}</span><span class="cat-hint">${c.hint}</span></span>
+            <span class="cat-name"><span class="cat-title">${c.title}<span class="cat-example">${lowerExampleHtml(c.key)}</span></span><span class="cat-hint">${c.hint}</span></span>
             ${scoreHtml}
         </div>`;
     });
