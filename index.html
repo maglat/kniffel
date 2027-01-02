@@ -2072,6 +2072,18 @@ function settlePhysicsRotation(a, idx, dt, elapsed) {
     body.quaternion.set(qBody.x, qBody.y, qBody.z, qBody.w);
 }
 
+function finalizeAnimatedDice(a) {
+    a.unheld.forEach(idx => {
+        const die = diceMeshes[idx];
+        const qFinal = a.finalQuats[idx];
+        die.position.copy(slotPositions[idx]);
+        die.quaternion.copy(qFinal);
+        die.userData.value = a.newValues[idx];
+        die.userData.finalQuat = qFinal;
+        die.userData.startQuat = null;
+    });
+}
+
 function syncPhysicsMeshes(a) {
     a.unheld.forEach(idx => {
         const body = a.bodies[idx];
@@ -2181,12 +2193,14 @@ function updateAnim(now) {
             });
         }
     } else if (elapsed < settleEnd + RETURN_DUR) {
+        finalizeAnimatedDice(a);
         const t = (elapsed - settleEnd) / RETURN_DUR;
         const ease = t*t*(3-2*t);
         cupGroup.position.set(0, 1.15*(1-ease), CUP_REST.z + .75*(1-ease));
         cupGroup.rotation.x = -.85*(1-ease);
         cupGroup.rotation.z = -.06*(1-ease);
     } else {
+        finalizeAnimatedDice(a);
         cupGroup.position.copy(CUP_REST);
         cupGroup.rotation.set(0,0,0);
         animState = null;
