@@ -398,6 +398,27 @@
     }
     .score-row.filled-row .cat-title::after { content: ' ✓'; color: #34d399; font-weight: 800; }
     .score-row.filled-row .cat-score.filled { color: #a7f3d0; }
+    .score-row.just-scored {
+        animation: scoreRowScored .72s cubic-bezier(.2,.85,.25,1) both !important;
+        position: relative; z-index: 2;
+    }
+    .score-row.just-scored .cat-score.filled { animation: scorePop .72s cubic-bezier(.2,.85,.25,1) both; }
+    .score-row.just-scored .cat-title::after { display: inline-block; animation: checkPop .5s cubic-bezier(.2,.85,.25,1) both; }
+    @keyframes scoreRowScored {
+        0% { transform: scale(.97); box-shadow: 0 0 0 rgba(52,211,153,0); }
+        35% { transform: scale(1.055); background: color-mix(in srgb, var(--player-color) 30%, rgba(52,211,153,.18)); box-shadow: 0 0 20px color-mix(in srgb, var(--player-color) 55%, transparent); }
+        100% { transform: scale(1); box-shadow: 0 0 0 rgba(52,211,153,0); }
+    }
+    @keyframes scorePop {
+        0% { transform: scale(.65); opacity: .35; }
+        45% { transform: scale(1.35); opacity: 1; }
+        100% { transform: scale(1); opacity: 1; }
+    }
+    @keyframes checkPop {
+        0% { transform: scale(0); opacity: 0; }
+        60% { transform: scale(1.25); opacity: 1; }
+        100% { transform: scale(1); opacity: 1; }
+    }
     .bonus-row { background: rgba(251,191,36,.07); border-color: rgba(251,191,36,.18); }
     .bonus-row.reached { background: rgba(251,191,36,.18); border-color: rgba(251,191,36,.7); }
     .bonus-row .cat-score { color: #fbbf24; }
@@ -449,6 +470,9 @@
     }
     @media (prefers-reduced-motion: reduce) {
         .score-row.clickable.eligible { animation: none; }
+        .score-row.just-scored,
+        .score-row.just-scored .cat-score.filled,
+        .score-row.just-scored .cat-title::after { animation: none; }
         .score-panel.player-swap .score-header,
         .score-panel.player-swap .scorecard .score-row,
         .score-panel.player-swap .total-box { animation: none; }
@@ -933,7 +957,7 @@ function renderScorecard() {
         const motifName = motifFaceName(UPPER_FACE[c.key]);
         const titleHtml = motif ? `<span class="cat-motif">${motif}</span>${motifName}` : c.title;
         const hintHtml = motifName ? `Summe der Würfel mit ${motifName}` : c.hint;
-        html += `<div class="score-row ${clickable ? 'clickable' : ''} ${eligible ? 'eligible' : ''} ${filled ? 'filled-row' : ''}" style="--row-i:${idx}" ${clickable ? `data-cat="${c.key}"` : ''}>
+        html += `<div class="score-row ${clickable ? 'clickable' : ''} ${eligible ? 'eligible' : ''} ${filled ? 'filled-row' : ''}" style="--row-i:${idx}" data-cat="${c.key}">
             <span class="cat-name"><span class="cat-title">${titleHtml}</span><span class="cat-hint">${hintHtml}</span></span>
             ${scoreHtml}
         </div>`;
@@ -959,7 +983,7 @@ function renderScorecard() {
             clickable = true;
             eligible = pts > 0;
         }
-        html += `<div class="score-row ${clickable ? 'clickable' : ''} ${eligible ? 'eligible' : ''} ${filled ? 'filled-row' : ''}" style="--row-i:${idx + 7}" ${clickable ? `data-cat="${c.key}"` : ''}>
+        html += `<div class="score-row ${clickable ? 'clickable' : ''} ${eligible ? 'eligible' : ''} ${filled ? 'filled-row' : ''}" style="--row-i:${idx + 7}" data-cat="${c.key}">
             <span class="cat-name"><span class="cat-title">${c.title}</span><span class="cat-hint">${c.hint}</span></span>
             ${scoreHtml}
         </div>`;
@@ -1029,6 +1053,7 @@ function updateUI() {
 
 /* ---------- Turn flow ---------- */
 function resetTurn() {
+    scoreRevealToken++;
     state.dice = [null,null,null,null,null];
     state.held = [false,false,false,false,false];
     state.rollsUsed = 0;
@@ -1046,6 +1071,8 @@ function resetTurn() {
 }
 
 let pendingZeroCat = null;
+let scoreRevealTimer = null;
+let scoreRevealToken = 0;
 function categoryDisplayName(catKey) {
     const cat = CATEGORIES.find(c => c.key === catKey);
     if (!cat) return catKey;
@@ -1081,15 +1108,25 @@ function scoreCategory(cat, force = false) {
 
     p.scores[cat] = pts;
     playSound('score');
-
-    if (allDone()) {
-        state.gameOver = true;
-        updateUI();
-        endGame();
-        return;
-    }
-    state.currentPlayerIndex = (state.currentPlayerIndex + 1) % state.players.length;
-    resetTurn();
+    const finalMove = allDone();
+    const token = ++scoreRevealToken;
+    state.animating = true;
+    updateUI();
+    const scoredRow = document.querySelector(`.score-row[data-cat="${cat}"]`);
+    if (scoredRow) scoredRow.classList.add('just-scored');
+    clearTimeout(scoreRevealTimer);
+    scoreRevealTimer = setTimeout(() => {
+        if (token !== scoreRevealToken) return;
+        if (finalMove) {
+            state.gameOver = true;
+            state.animating = false;
+            updateUI();
+            endGame();
+            return;
+        }
+        state.currentPlayerIndex = (state.currentPlayerIndex + 1) % state.players.length;
+        resetTurn();
+    }, 780);
 }
 
 function endGame() {
