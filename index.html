@@ -1235,6 +1235,7 @@ const SETTLE_DUR = 520;
 const STAGGER = 110;
 const TIP_DUR = 260;
 const RETURN_DUR = 420;
+const CUP_LIFT = 1.5;
 
 const atlasCache = {};
 function getDiceAtlas(key) {
@@ -2005,7 +2006,7 @@ function releasePhysicsDie(a, idx, k, elapsed) {
     const target = slotPositions[idx];
     const p0 = {
         x: target.x * .10 + (Math.random()-.5)*.10,
-        y: 1.12 + k*.025,
+        y: CUP_LIFT*.96 + k*.025,
         z: -.88 + k*.04
     };
     const body = new CANNON.Body({
@@ -2136,7 +2137,7 @@ function updateAnim(now) {
     } else if (elapsed < settleEnd) {
         const tipT = Math.min((elapsed - SHAKE_DUR) / TIP_DUR, 1);
         const easeCup = tipT*tipT*(3-2*tipT);
-        cupGroup.position.set(0, easeCup*1.15 + Math.sin(easeCup*Math.PI)*.10, CUP_REST.z + easeCup*.75);
+        cupGroup.position.set(0, easeCup*CUP_LIFT + Math.sin(easeCup*Math.PI)*.14, CUP_REST.z + easeCup*.75);
         cupGroup.rotation.x = easeCup*(-.85);
         cupGroup.rotation.z = easeCup*(-.06);
         const zoomT = Math.max(0, Math.min((elapsed - SHAKE_DUR) / 480, 1));
@@ -2196,7 +2197,7 @@ function updateAnim(now) {
         finalizeAnimatedDice(a);
         const t = (elapsed - settleEnd) / RETURN_DUR;
         const ease = t*t*(3-2*t);
-        cupGroup.position.set(0, 1.15*(1-ease), CUP_REST.z + .75*(1-ease));
+        cupGroup.position.set(0, CUP_LIFT*(1-ease), CUP_REST.z + .75*(1-ease));
         cupGroup.rotation.x = -.85*(1-ease);
         cupGroup.rotation.z = -.06*(1-ease);
     } else {
